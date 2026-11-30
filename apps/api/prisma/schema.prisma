@@ -1,0 +1,82 @@
+generator client {
+  provider             = "prisma-client"
+  output               = "../src/generated/prisma"
+  moduleFormat         = "esm"
+  importFileExtension  = "js"
+  runtime              = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BoardRole {
+  owner
+  editor
+  viewer
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships BoardMember[]
+}
+
+model Board {
+  id        String   @id @default(uuid()) @db.Uuid
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members BoardMember[]
+  columns Column[]
+}
+
+model BoardMember {
+  boardId   String    @db.Uuid
+  userId    String    @db.Uuid
+  role      BoardRole @default(viewer)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Первичный ключ (boardId, userId) уже индексирует boardId
+  @@id([boardId, userId])
+  @@index([userId])
+}
+
+model Column {
+  id        String   @id @default(uuid()) @db.Uuid
+  boardId   String   @db.Uuid
+  title     String
+  /// Ключ fractional indexing; сравнивается побайтово (COLLATE "C" в миграции)
+  position  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards Card[]
+
+  @@index([boardId, position])
+}
+
+model Card {
+  id        String   @id @default(uuid()) @db.Uuid
+  columnId  String   @db.Uuid
+  title     String
+  /// Ключ fractional indexing; сравнивается побайтово (COLLATE "C" в миграции)
+  position  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  column Column @relation(fields: [columnId], references: [id], onDelete: Cascade)
+
+  @@index([columnId, position])
+}

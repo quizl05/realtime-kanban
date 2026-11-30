@@ -13,7 +13,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "db:migrate": "pnpm --filter @kanban/api db:migrate",
+    "db:generate": "pnpm --filter @kanban/api db:generate",
+    "dev:api": "pnpm --filter @kanban/api dev"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

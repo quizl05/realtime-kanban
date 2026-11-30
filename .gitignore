@@ -7,3 +7,6 @@ coverage
 !.env.example
 *.log
 .DS_Store
+
+# Prisma Client (генерируется: pnpm db:generate)
+apps/api/src/generated
