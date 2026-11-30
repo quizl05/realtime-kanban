@@ -7,12 +7,12 @@
 
 - Монорепозиторий: pnpm workspaces (`apps/web`, `apps/api`, `packages/shared`)
 - Frontend (`apps/web`): React + TypeScript + Vite, TanStack Query, Zustand, dnd-kit, TipTap, Tailwind
-- Backend (`apps/api`): Node.js + NestJS, WebSocket (Socket.io), Zod
+- Backend (`apps/api`): Node.js + Fastify, WebSocket (Socket.io как плагин Fastify), Zod
 - Данные: PostgreSQL + Prisma, Redis (pub/sub, кэш, rate limiting)
 - Совместное редактирование: Yjs (CRDT) + Hocuspocus / y-indexeddb
 - Фоновые задачи: BullMQ
 - Инфраструктура: Docker Compose, GitHub Actions
-- Тесты: Vitest (unit), Supertest (интеграционные), Playwright (e2e)
+- Тесты: Vitest (unit), Fastify app.inject() (интеграционные), Playwright (e2e)
 
 ## Общие правила
 
@@ -22,6 +22,15 @@
 - Перед завершением задачи запускать `pnpm lint`, `pnpm typecheck` и `pnpm test`
 - Коммиты в формате Conventional Commits
 - Работаем по этапам ниже, не забегаем вперёд
+
+## Команды
+
+- `pnpm docker:up`: поднять Postgres и Redis в Docker
+- `pnpm db:migrate`: создать и применить миграцию Prisma
+- `pnpm db:generate`: сгенерировать Prisma-клиент
+- `pnpm dev:api`: запустить API в режиме разработки
+- API это ESM, в относительных импортах пишем `.js`
+- Интеграционные тесты требуют `pnpm docker:up`
 
 ## Этапы
 
@@ -53,7 +62,7 @@
 
 ### Этап 5. Продакшен-фичи
 
-- Роли owner / editor / viewer с проверкой на бэке
+- Роли owner / editor / viewer с проверкой на бэке через preHandler-хуки Fastify
 - Audit log и undo/redo
 - BullMQ: email-уведомления, дайджесты, экспорт доски
 - Два инстанса API, синхронизированные через Redis: Socket.io Redis adapter и Redis-расширение Hocuspocus
@@ -61,6 +70,12 @@
 - e2e-тест с двумя браузерами, редактирующими одну доску
 
 ## Принятые решения
+
+### Бэкенд на Fastify вместо NestJS
+
+- Бэкенд на Fastify вместо NestJS: проще, ближе к чистому Node.js, меньше абстракций
+- Socket.io подключаем как плагин Fastify
+- Проверку ролей делаем preHandler-хуками, а не guards
 
 ### Yjs-сервер: Hocuspocus (Этап 3)
 

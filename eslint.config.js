@@ -21,19 +21,5 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
-  {
-    // NestJS: DI опирается на метаданные декораторов, поэтому классы из конструкторов
-    // нельзя превращать в `import type`, а пустые классы с @Module() — норма
-    files: ['apps/api/**/*.ts'],
-    languageOptions: {
-      parserOptions: {
-        emitDecoratorMetadata: true,
-        experimentalDecorators: true,
-      },
-    },
-    rules: {
-      '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
-    },
-  },
   prettier,
 );

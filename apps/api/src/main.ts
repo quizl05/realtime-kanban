@@ -1,19 +1,27 @@
-import { Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module.js';
-import type { Env } from './config/env.js';
+import { buildApp } from './app.js';
+import { loadEnv } from './config/env.js';
 
-async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
-  app.enableShutdownHooks();
+async function main(): Promise<void> {
+  const env = loadEnv();
+  const app = buildApp({
+    env,
+    logger: env.NODE_ENV === 'production' ? true : { level: 'info' },
+  });
 
-  const port = app.get<ConfigService<Env, true>>(ConfigService).get('PORT', { infer: true });
-  await app.listen(port);
-  Logger.log(`API слушает http://localhost:${port}`, 'Bootstrap');
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      app.log.info(`${signal}: останавливаем сервер`);
+      app.close().then(
+        () => process.exit(0),
+        () => process.exit(1),
+      );
+    });
+  }
+
+  await app.listen({ port: env.PORT, host: env.HOST });
 }
 
-bootstrap().catch((error: unknown) => {
-  Logger.error(error instanceof Error ? error.message : error, 'Bootstrap');
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 });

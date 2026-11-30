@@ -8,7 +8,16 @@ const valid = {
 
 describe('validateEnv', () => {
   it('принимает корректные переменные и подставляет значения по умолчанию', () => {
-    expect(validateEnv(valid)).toEqual({ ...valid, NODE_ENV: 'development', PORT: 3000 });
+    expect(validateEnv(valid)).toEqual({
+      ...valid,
+      NODE_ENV: 'development',
+      HOST: '127.0.0.1',
+      PORT: 3000,
+    });
+  });
+
+  it('принимает HOST из окружения', () => {
+    expect(validateEnv({ ...valid, HOST: '0.0.0.0' }).HOST).toBe('0.0.0.0');
   });
 
   it('приводит PORT из строки к числу', () => {

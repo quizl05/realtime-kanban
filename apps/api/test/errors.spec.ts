@@ -1,25 +1,12 @@
-import { Body, Controller, type INestApplication, Post } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { AppModule } from '../src/app.module.js';
-import { createZodDto } from '../src/common/validation/zod-dto.js';
+import { type App, buildApp } from '../src/app.js';
+import { loadEnv } from '../src/config/env.js';
 
-class EchoDto extends createZodDto(
-  z.object({
-    title: z.string().min(1),
-    count: z.number().int().nonnegative(),
-  }),
-) {}
-
-@Controller('test-echo')
-class EchoController {
-  @Post()
-  echo(@Body() body: EchoDto): EchoDto {
-    return body;
-  }
-}
+const echoBody = z.object({
+  title: z.string().min(1),
+  count: z.number().int().nonnegative(),
+});
 
 const errorShape = {
   statusCode: expect.any(Number),
@@ -29,16 +16,18 @@ const errorShape = {
   timestamp: expect.any(String),
 };
 
-describe('глобальная валидация и единый формат ошибок', () => {
-  let app: INestApplication;
+describe('валидация через Zod и единый формат ошибок', () => {
+  let app: App;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-      controllers: [EchoController],
-    }).compile();
-    app = moduleRef.createNestApplication({ logger: false });
-    await app.init();
+    app = buildApp({ env: loadEnv() });
+    app.post('/test-echo', { schema: { body: echoBody } }, async (request, reply) => {
+      return reply.status(201).send(request.body);
+    });
+    app.get('/test-boom', async () => {
+      throw new Error('секретная деталь');
+    });
+    await app.ready();
   });
 
   afterAll(async () => {
@@ -46,53 +35,71 @@ describe('глобальная валидация и единый формат �
   });
 
   it('пропускает корректное тело и отбрасывает лишние поля', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/test-echo')
-      .send({ title: 'Карточка', count: 2, extra: true });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/test-echo',
+      payload: { title: 'Карточка', count: 2, extra: true },
+    });
 
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({ title: 'Карточка', count: 2 });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toEqual({ title: 'Карточка', count: 2 });
   });
 
   it('возвращает 400 с details по каждому невалидному полю', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/test-echo')
-      .send({ title: '', count: -1 });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/test-echo',
+      payload: { title: '', count: -1 },
+    });
 
-    expect(res.status).toBe(400);
-    expect(res.body).toMatchObject({
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
       ...errorShape,
       statusCode: 400,
       error: 'Bad Request',
       message: 'Validation failed',
       path: '/test-echo',
     });
-    expect(res.body.details).toEqual([
+    expect(res.json().details).toEqual([
       { path: 'title', message: expect.any(String) },
       { path: 'count', message: expect.any(String) },
     ]);
   });
 
   it('отвечает в том же формате на битый JSON', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/test-echo')
-      .set('Content-Type', 'application/json')
-      .send('{"title":');
+    const res = await app.inject({
+      method: 'POST',
+      url: '/test-echo',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"title":',
+    });
 
-    expect(res.status).toBe(400);
-    expect(res.body).toMatchObject({ ...errorShape, statusCode: 400, error: 'Bad Request' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ ...errorShape, statusCode: 400, error: 'Bad Request' });
   });
 
   it('отвечает в том же формате на неизвестный маршрут', async () => {
-    const res = await request(app.getHttpServer()).get('/no-such-route');
+    const res = await app.inject({ method: 'GET', url: '/no-such-route' });
 
-    expect(res.status).toBe(404);
-    expect(res.body).toMatchObject({
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({
       ...errorShape,
       statusCode: 404,
       error: 'Not Found',
       path: '/no-such-route',
     });
-    expect(res.body).not.toHaveProperty('details');
+    expect(res.json()).not.toHaveProperty('details');
+  });
+
+  it('скрывает детали непредвиденной ошибки за 500', async () => {
+    const res = await app.inject({ method: 'GET', url: '/test-boom' });
+
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toMatchObject({
+      ...errorShape,
+      statusCode: 500,
+      error: 'Internal Server Error',
+      message: 'Internal server error',
+    });
   });
 });
