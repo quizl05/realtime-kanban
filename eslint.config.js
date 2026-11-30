@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/node_modules/**',
       '**/src/generated/**',
+      'design/**',
     ],
   },
   js.configs.recommended,

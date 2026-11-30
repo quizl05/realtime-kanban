@@ -1,0 +1,40 @@
+import type { SyncState } from '../types';
+
+const variants = {
+  synced: {
+    pill: 'border-divider text-ink',
+    dot: 'bg-accent shadow-[0_0_10px_var(--color-accent)]',
+  },
+  syncing: {
+    pill: 'border-divider text-ink',
+    dot: 'bg-accent-400 shadow-[0_0_10px_var(--color-accent-400)]',
+  },
+  offline: {
+    pill: 'border-danger/50 bg-danger/12 text-danger-soft',
+    dot: 'bg-danger shadow-[0_0_10px_var(--color-danger)]',
+  },
+} as const;
+
+function labelOf(state: SyncState): string {
+  switch (state.kind) {
+    case 'synced':
+      return `Синхронизировано · v.${state.version}`;
+    case 'syncing':
+      return 'Синхронизация…';
+    case 'offline':
+      return state.queued > 0 ? `Офлайн · ${state.queued} в очереди` : 'Офлайн · изменений нет';
+  }
+}
+
+export function SyncStatus({ state }: { state: SyncState }) {
+  const v = variants[state.kind];
+  return (
+    <div
+      role="status"
+      className={`flex min-w-[220px] items-center gap-2 rounded-full border px-3.5 py-[7px] text-[13px] transition-colors duration-400 ${v.pill}`}
+    >
+      <span className={`size-2 flex-none animate-pulse-dot rounded-full ${v.dot}`} />
+      <span>{labelOf(state)}</span>
+    </div>
+  );
+}

@@ -3,3 +3,4 @@ build
 coverage
 pnpm-lock.yaml
 apps/api/src/generated
+design

@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="styles.css">
+<style>
+:root{--color-bg:#0b0d0d;--color-surface:#131616;--color-text:#eaf0ee;--color-divider:rgba(255,255,255,.1);
+--color-neutral-100:#1a1e1e;--color-neutral-200:#202525;--color-neutral-300:#2c3232;--color-neutral-400:#4a5151;--color-neutral-500:#6b7373;--color-neutral-600:#879090;--color-neutral-700:#a0a9a8;--color-neutral-800:#c3cac9;--color-neutral-900:#e2e7e6;
+--color-accent:#5fe3c0;--color-accent-100:rgba(95,227,192,.1);--color-accent-200:rgba(95,227,192,.18);--color-accent-300:rgba(95,227,192,.35);--color-accent-400:#8cf0d4;--color-accent-600:#3fcfa8;--color-accent-700:#7ee8c8;--color-accent-800:#a6f3dd;--color-accent-900:#d0fbee;
+--shadow-lg:0 20px 60px rgba(0,0,0,.55)}
+body{margin:0;background:#0b0d0d}
+::selection{background:rgba(95,227,192,.3)}
+*{scrollbar-color:#2c3232 transparent}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
+@keyframes slideIn{from{transform:translateX(48px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes toastIn{from{transform:translateY(18px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+@keyframes rise{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+a{color:var(--color-accent-700)}
+a:hover{color:var(--color-accent)}
+textarea:focus-visible,select:focus-visible{outline:2px solid var(--color-accent);outline-offset:0}
+</style>
+</helmet>
+<div style="min-height:100vh;display:flex;flex-direction:column;background:radial-gradient(900px 420px at 30% -120px,rgba(95,227,192,.10),transparent 70%),radial-gradient(700px 380px at 90% 0,rgba(122,168,255,.07),transparent 70%),var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:15px">
+
+<header style="position:sticky;top:0;z-index:15;display:flex;align-items:center;gap:24px;padding:12px 24px;background:rgba(11,13,13,.7);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.07);flex-wrap:wrap">
+  <div style="display:flex;align-items:center;gap:10px">
+    <div style="width:24px;height:24px;border-radius:7px;background:linear-gradient(135deg,#5fe3c0,#7aa8ff);box-shadow:0 0 18px rgba(95,227,192,.55)"></div>
+    <div style="font-family:var(--font-heading);font-weight:800;font-size:18px">Realtime Kanban</div>
+  </div>
+  <div style="font-size:14px;color:var(--color-neutral-700)">Портфолио · realtime-kanban</div>
+  <div style="display:flex;gap:3px;padding:3px;border:1px solid var(--color-divider);border-radius:10px;background:rgba(255,255,255,.03)">
+    <button onClick="{{ setBoard }}" style="font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border:0;border-radius:7px;transition:background .3s,box-shadow .3s,color .3s;cursor:pointer;background:{{ vBoard.bg }};color:{{ vBoard.fg }}">Доска</button>
+    <button onClick="{{ setList }}" style="font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border:0;border-radius:7px;transition:background .3s,box-shadow .3s,color .3s;cursor:pointer;background:{{ vList.bg }};color:{{ vList.fg }}">Список</button>
+  </div>
+  <div style="flex:1"></div>
+  <div style="display:flex;align-items:center;gap:6px">
+    <sc-for list="{{ presence }}" as="p" hint-placeholder-count="4">
+      <div title="{{ p.title }}" style="width:30px;height:30px;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;border-radius:8px;box-shadow:0 0 0 2px var(--color-bg);background:{{ p.color }};opacity:{{ p.opacity }};transition:opacity .3s">{{ p.ini }}</div>
+    </sc-for>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;transition:background .4s,border-color .4s;border:1px solid {{ sync.border }};background:{{ sync.bg }};color:{{ sync.fg }};font-size:13px;min-width:220px">
+    <div style="width:8px;height:8px;flex:none;border-radius:50%;background:{{ sync.dot }};box-shadow:0 0 10px {{ sync.dot }};animation:pulse 1.8s ease-in-out infinite"></div>
+    <div>{{ sync.label }}</div>
+  </div>
+</header>
+
+<sc-if value="{{ showOffline }}" hint-placeholder-val="{{ false }}">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 24px;background:linear-gradient(90deg,rgba(255,106,80,.16),rgba(255,106,80,.03));border-bottom:1px solid rgba(255,106,80,.45);color:#ffb4a6;animation:fadeIn .3s ease;font-size:14px">
+    <div style="font-weight:800">Нет сети</div>
+    <div>Изменения сохраняются на этом устройстве и отправятся при подключении.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <sc-for list="{{ queueItems }}" as="q" hint-placeholder-count="0">
+        <div style="font-size:12px;padding:3px 8px;border:1px solid rgba(255,106,80,.4);border-radius:6px;background:rgba(0,0,0,.3);animation:rise .3s ease both">{{ q.label }}</div>
+      </sc-for>
+    </div>
+  </div>
+</sc-if>
+<sc-if value="{{ showSyncing }}" hint-placeholder-val="{{ false }}">
+  <div style="display:flex;gap:16px;padding:12px 24px;background:rgba(255,255,255,.04);border-bottom:1px solid var(--color-divider);animation:fadeIn .3s ease;font-size:14px">
+    <div style="font-weight:800">Синхронизация</div>
+    <div>{{ syncingText }}</div>
+  </div>
+</sc-if>
+<sc-if value="{{ showViewer }}" hint-placeholder-val="{{ false }}">
+  <div style="display:flex;gap:16px;padding:12px 24px;background:rgba(255,255,255,.04);border-bottom:1px solid var(--color-divider);animation:fadeIn .3s ease;font-size:14px">
+    <div style="font-weight:800">Только просмотр</div>
+    <div>Владелец доски выдал вам роль viewer. Перемещать карточки и править описания нельзя.</div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isBoard }}" hint-placeholder-val="{{ true }}">
+  <main style="flex:1;overflow-x:auto">
+    <div ref="{{ boardRef }}" style="position:relative;display:flex;align-items:flex-start;padding:24px 24px 160px;width:max-content">
+      <sc-for list="{{ columns }}" as="col" hint-placeholder-count="4">
+        <section style="width:300px;flex:none;padding:0 20px;border-right:1px solid rgba(255,255,255,.06);align-self:stretch;background:{{ col.bg }};transition:background .15s">
+          <div style="display:flex;align-items:baseline;gap:10px;padding-bottom:12px;border-bottom:1px solid rgba(95,227,192,.35)">
+            <div style="font-family:var(--font-heading);font-weight:800;font-size:17px">{{ col.title }}</div>
+            <div style="font-size:13px;color:var(--color-neutral-700)">{{ col.count }}</div>
+          </div>
+          <div onDragOver="{{ col.onDragOver }}" onDrop="{{ col.onDrop }}" style="display:flex;flex-direction:column;gap:12px;padding:16px 0 48px;min-height:320px">
+            <sc-for list="{{ col.cards }}" as="c" hint-placeholder-count="3">
+              <div data-card="{{ c.id }}" draggable="{{ c.draggable }}" onDragStart="{{ c.onDragStart }}" onDragEnd="{{ c.onDragEnd }}" onDragOver="{{ c.onDragOver }}" onDrop="{{ col.onDrop }}" onClick="{{ c.onClick }}" style="position:relative;display:flex;flex-direction:column;gap:10px;padding:16px;background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0)),var(--color-surface);border:1px solid rgba(255,255,255,.08);border-radius:14px;cursor:{{ c.cursor }};outline:2px solid {{ c.ring }};outline-offset:-1px;opacity:{{ c.opacity }};animation:rise .4s cubic-bezier(.2,.8,.2,1) both;transition:outline-color .3s,opacity .2s,transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s,border-color .3s" style-hover="border-color:rgba(95,227,192,.55);box-shadow:0 0 0 1px rgba(95,227,192,.2),0 14px 44px -10px rgba(95,227,192,.45);transform:translateY(-3px)" style-active="transform:translateY(-1px) scale(.99)">
+                <sc-if value="{{ c.dropBefore }}" hint-placeholder-val="{{ false }}">
+                  <div style="position:absolute;left:0;right:0;top:-8px;height:3px;border-radius:3px;background:linear-gradient(90deg,#5fe3c0,#7aa8ff);box-shadow:0 0 14px rgba(95,227,192,.8)"></div>
+                </sc-if>
+                <sc-if value="{{ c.badge }}" hint-placeholder-val="{{ false }}">
+                  <div style="position:absolute;right:0;top:-11px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;color:#fff;background:{{ c.badgeColor }};box-shadow:0 0 18px {{ c.badgeColor }}">{{ c.badge }}</div>
+                </sc-if>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <div style="font-size:12px;font-weight:600;color:var(--color-neutral-700)">{{ c.id }}</div>
+                  <div style="font-size:11px;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.06);color:var(--color-neutral-800)">{{ c.label }}</div>
+                </div>
+                <div style="font-size:15px;font-weight:600;line-height:1.3;text-wrap:pretty">{{ c.title }}</div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div title="{{ c.assName }}" style="width:22px;height:22px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;border-radius:6px;background:{{ c.assColor }}">{{ c.assIni }}</div>
+                  <sc-if value="{{ c.freshText }}" hint-placeholder-val="{{ false }}">
+                    <div style="font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid rgba(95,227,192,.25);background:var(--color-accent-100);color:var(--color-accent-800)">{{ c.freshText }}</div>
+                  </sc-if>
+                  <sc-if value="{{ c.queued }}" hint-placeholder-val="{{ false }}">
+                    <div style="font-size:11px;padding:1px 7px;border:1px solid rgba(255,106,80,.5);border-radius:6px;color:#ffb4a6">в очереди</div>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-for>
+            <sc-if value="{{ col.dropEnd }}" hint-placeholder-val="{{ false }}">
+              <div style="height:3px;border-radius:3px;background:linear-gradient(90deg,#5fe3c0,#7aa8ff);box-shadow:0 0 14px rgba(95,227,192,.8)"></div>
+            </sc-if>
+          </div>
+        </section>
+      </sc-for>
+      <sc-for list="{{ cursorList }}" as="cu" hint-placeholder-count="0">
+        <div style="position:absolute;left:{{ cu.x }}px;top:{{ cu.y }}px;opacity:{{ cu.opacity }};transition:left .8s cubic-bezier(.3,.7,.2,1),top .8s cubic-bezier(.3,.7,.2,1),opacity .3s;pointer-events:none;z-index:5">
+          <div style="width:14px;height:14px;background:{{ cu.color }};clip-path:polygon(0 0,100% 45%,45% 100%)"></div>
+          <div style="margin:2px 0 0 10px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;color:#fff;background:{{ cu.color }};box-shadow:0 0 16px {{ cu.color }};white-space:nowrap">{{ cu.name }}</div>
+        </div>
+      </sc-for>
+    </div>
+  </main>
+</sc-if>
+
+<sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}">
+  <main style="flex:1;padding:24px 24px 160px;max-width:1120px;display:flex;flex-direction:column;gap:32px">
+    <sc-for list="{{ columns }}" as="col" hint-placeholder-count="4">
+      <section>
+        <div style="display:flex;align-items:baseline;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(95,227,192,.35)">
+          <div style="font-family:var(--font-heading);font-weight:800;font-size:17px">{{ col.title }}</div>
+          <div style="font-size:13px;color:var(--color-neutral-700)">{{ col.count }}</div>
+        </div>
+        <sc-for list="{{ col.cards }}" as="c" hint-placeholder-count="3">
+          <div onClick="{{ c.onClick }}" style="display:grid;grid-template-columns:72px minmax(0,1fr) 110px 150px 120px;gap:16px;align-items:center;padding:12px 8px;border-bottom:1px solid var(--color-divider);cursor:pointer;border-radius:10px;outline:2px solid {{ c.ring }};outline-offset:-2px;transition:outline-color .3s,background .3s,transform .2s" style-hover="background:linear-gradient(90deg,rgba(95,227,192,.09),transparent 75%);transform:translateX(3px)">
+            <div style="font-size:12px;font-weight:600;color:var(--color-neutral-700)">{{ c.id }}</div>
+            <div style="display:flex;gap:10px;align-items:center;min-width:0;flex-wrap:wrap">
+              <div style="font-weight:600">{{ c.title }}</div>
+              <sc-if value="{{ c.freshText }}" hint-placeholder-val="{{ false }}">
+                <div style="font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid rgba(95,227,192,.25);background:var(--color-accent-100);color:var(--color-accent-800)">{{ c.freshText }}</div>
+              </sc-if>
+              <sc-if value="{{ c.queued }}" hint-placeholder-val="{{ false }}">
+                <div style="font-size:11px;padding:1px 7px;border:1px solid rgba(255,106,80,.5);border-radius:6px;color:#ffb4a6">в очереди</div>
+              </sc-if>
+            </div>
+            <div style="font-size:12px;color:var(--color-neutral-800)">{{ c.label }}</div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:13px">
+              <div style="width:22px;height:22px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;border-radius:6px;background:{{ c.assColor }}">{{ c.assIni }}</div>
+              <div>{{ c.assName }}</div>
+            </div>
+            <div style="font-size:12px;color:var(--color-neutral-700)">{{ c.updated }}</div>
+          </div>
+        </sc-for>
+      </section>
+    </sc-for>
+  </main>
+</sc-if>
+
+<sc-if value="{{ hasOpen }}" hint-placeholder-val="{{ false }}">
+  <div onClick="{{ closeOpen }}" style="position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(3px);z-index:19;animation:fadeIn .3s ease"></div>
+  <aside style="position:fixed;top:0;right:0;bottom:0;width:min(540px,100vw);background:rgba(15,18,18,.94);backdrop-filter:blur(18px);border-left:1px solid rgba(95,227,192,.25);box-shadow:-30px 0 80px rgba(0,0,0,.5),-1px 0 34px rgba(95,227,192,.12);z-index:20;animation:slideIn .4s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column">
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 24px;border-bottom:1px solid var(--color-divider)">
+      <div style="font-size:13px;font-weight:600;color:var(--color-neutral-700)">{{ open.id }}</div>
+      <div style="font-size:11px;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.06);color:var(--color-neutral-800)">{{ open.label }}</div>
+      <div style="flex:1"></div>
+      <button onClick="{{ closeOpen }}" style="font:inherit;font-size:13px;font-weight:800;padding:6px 10px;background:transparent;border:1px solid var(--color-divider);border-radius:8px;transition:background .25s,border-color .25s,box-shadow .25s,transform .15s;cursor:pointer;color:var(--color-text)" style-hover="background:linear-gradient(135deg,rgba(95,227,192,.2),rgba(122,168,255,.16));border-color:rgba(95,227,192,.6);box-shadow:0 0 24px -4px rgba(95,227,192,.5);transform:translateY(-1px)" style-active="transform:scale(.97)">Закрыть · Esc</button>
+    </div>
+    <div style="flex:1;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:24px">
+      <div style="font-family:var(--font-heading);font-weight:800;font-size:25px;line-height:1.15;letter-spacing:-0.015em;text-wrap:pretty">{{ open.title }}</div>
+      <div style="display:grid;grid-template-columns:120px minmax(0,1fr);row-gap:12px;font-size:14px;align-items:center">
+        <div style="color:var(--color-neutral-700)">Статус</div>
+        <select value="{{ open.col }}" onChange="{{ onStatus }}" disabled="{{ readOnly }}" style="font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;background:var(--color-surface);border:1px solid var(--color-divider);color:var(--color-text);max-width:200px">
+          <sc-for list="{{ statusOptions }}" as="o" hint-placeholder-count="4">
+            <option value="{{ o.id }}">{{ o.title }}</option>
+          </sc-for>
+        </select>
+        <div style="color:var(--color-neutral-700)">Исполнитель</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="width:22px;height:22px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;border-radius:6px;background:{{ open.assColor }}">{{ open.assIni }}</div>
+          <div>{{ open.assName }}</div>
+        </div>
+        <div style="color:var(--color-neutral-700)">Сейчас здесь</div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <sc-for list="{{ hereList }}" as="h" hint-placeholder-count="1">
+            <div style="display:flex;align-items:center;gap:6px;font-size:13px;padding:2px 8px 2px 2px;border-radius:8px;background:var(--color-surface);animation:rise .3s ease both">
+              <div style="width:20px;height:20px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;border-radius:6px;background:{{ h.color }}">{{ h.ini }}</div>
+              <div>{{ h.text }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:24px;border-bottom:1px solid var(--color-divider)">
+        <button onClick="{{ tabDesc }}" style="font:inherit;font-size:14px;font-weight:800;padding:0 0 10px;margin-bottom:-2px;background:transparent;border:0;border-bottom:2px solid {{ tDesc.bd }};color:{{ tDesc.fg }};cursor:pointer">Описание</button>
+        <button onClick="{{ tabHist }}" style="font:inherit;font-size:14px;font-weight:800;padding:0 0 10px;margin-bottom:-2px;background:transparent;border:0;border-bottom:2px solid {{ tHist.bd }};color:{{ tHist.fg }};cursor:pointer">История · {{ histCount }}</button>
+      </div>
+
+      <sc-if value="{{ isDesc }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <sc-if value="{{ freshNote }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;border:1px solid rgba(95,227,192,.25);background:linear-gradient(90deg,rgba(95,227,192,.12),rgba(122,168,255,.06));animation:rise .3s ease both;color:var(--color-accent-800);font-size:13px">
+              <div style="flex:1;min-width:200px">{{ freshNote }}</div>
+              <button onClick="{{ clearFresh }}" style="font:inherit;font-size:13px;font-weight:800;padding:4px 8px;background:transparent;border:1px solid var(--color-accent-300);border-radius:8px;transition:background .25s,box-shadow .25s;color:var(--color-accent-800);cursor:pointer" style-hover="background:var(--color-accent-200);box-shadow:0 0 20px -4px rgba(95,227,192,.6)">Снять подсветку</button>
+            </div>
+          </sc-if>
+          <sc-for list="{{ blocks }}" as="b" hint-placeholder-count="2">
+            <div>
+              <sc-if value="{{ b.editing }}" hint-placeholder-val="{{ false }}">
+                <textarea ref="{{ taRef }}" value="{{ draft }}" onChange="{{ onDraft }}" onBlur="{{ commitEdit }}" onKeyDown="{{ onEditKey }}" placeholder="Новый абзац…" style="display:block;width:100%;box-sizing:border-box;font:inherit;font-size:15px;line-height:1.6;padding:6px 8px;background:var(--color-surface);border:1px solid var(--color-accent);border-radius:8px;box-shadow:0 0 0 3px rgba(95,227,192,.14),0 0 26px -6px rgba(95,227,192,.55);color:var(--color-text);resize:none;overflow:hidden"></textarea>
+              </sc-if>
+              <sc-if value="{{ b.view }}" hint-placeholder-val="{{ true }}">
+                <div onClick="{{ b.onEdit }}" style="font-size:15px;line-height:1.6;padding:6px 8px;border:1px solid transparent;border-radius:8px;transition:border-color .25s,background .25s;white-space:pre-wrap;cursor:{{ b.cursor }};text-wrap:pretty" style-hover="border-color:rgba(95,227,192,.3);background:rgba(95,227,192,.04)"><sc-for list="{{ b.segs }}" as="s" hint-placeholder-count="1"><span title="{{ s.who }}" style="background:{{ s.bg }};box-shadow:{{ s.line }};border-radius:3px;transition:background .6s">{{ s.t }}</span></sc-for><sc-for list="{{ b.carets }}" as="k" hint-placeholder-count="0"><span style="position:relative;display:inline-block;width:2px;height:1.2em;vertical-align:text-bottom;background:{{ k.color }}"><span style="position:absolute;left:0;bottom:100%;font-size:10px;font-weight:600;line-height:1;padding:2px 4px;color:#fff;background:{{ k.color }};white-space:nowrap">{{ k.name }}</span></span></sc-for><sc-if value="{{ b.empty }}" hint-placeholder-val="{{ false }}"><span style="color:var(--color-neutral-600)">Пустой абзац</span></sc-if></div>
+              </sc-if>
+            </div>
+          </sc-for>
+          <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ addBlock }}" style="align-self:flex-start;font:inherit;font-size:13px;font-weight:800;padding:6px 10px;background:transparent;border:1px solid var(--color-divider);border-radius:8px;transition:background .25s,border-color .25s,box-shadow .25s,transform .15s;color:var(--color-text);cursor:pointer" style-hover="background:linear-gradient(135deg,rgba(95,227,192,.2),rgba(122,168,255,.16));border-color:rgba(95,227,192,.6);box-shadow:0 0 24px -4px rgba(95,227,192,.5);transform:translateY(-1px)" style-active="transform:scale(.97)">+ Абзац</button>
+          </sc-if>
+          <div style="font-size:12px;color:var(--color-neutral-700)">Нажмите на абзац, чтобы редактировать. Правки коллег сливаются с вашими посимвольно, ничего не перезаписывается.</div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isHist }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column">
+          <sc-for list="{{ history }}" as="e" hint-placeholder-count="3">
+            <div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--color-divider);font-size:14px">
+              <div style="width:22px;height:22px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;border-radius:6px;background:{{ e.color }}">{{ e.ini }}</div>
+              <div style="display:flex;flex-direction:column;gap:4px">
+                <div>{{ e.text }}</div>
+                <sc-if value="{{ e.tag }}" hint-placeholder-val="{{ false }}">
+                  <div style="align-self:flex-start;font-size:11px;padding:1px 7px;border:1px solid {{ e.tagBd }};color:{{ e.tagFg }}">{{ e.tag }}</div>
+                </sc-if>
+              </div>
+              <div style="font-size:12px;color:var(--color-neutral-700)">{{ e.time }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+  </aside>
+</sc-if>
+
+<div style="position:fixed;bottom:24px;right:{{ toastRight }}px;width:min(400px,calc(100vw - 48px));display:flex;flex-direction:column;gap:12px;z-index:40">
+  <sc-for list="{{ toasts }}" as="t" hint-placeholder-count="0">
+    <div style="display:flex;flex-direction:column;gap:8px;padding:16px;background:rgba(20,23,23,.92);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.08);border-top:2px solid {{ t.bd }};border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5),0 0 34px -12px {{ t.bd }};animation:toastIn .45s cubic-bezier(.2,.8,.2,1)">
+      <div style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:var(--color-accent-700)">{{ t.kicker }}</div>
+      <div style="font-family:var(--font-heading);font-weight:800;font-size:16px;line-height:1.25">{{ t.title }}</div>
+      <div style="font-size:14px;line-height:1.5;text-wrap:pretty">{{ t.body }}</div>
+      <div style="display:flex;gap:8px;margin-top:4px">
+        <sc-if value="{{ t.actionLabel }}" hint-placeholder-val="{{ false }}">
+          <button onClick="{{ t.onAction }}" style="font:inherit;font-size:13px;font-weight:800;padding:7px 12px;background:linear-gradient(110deg,#5fe3c0,#7aa8ff,#5fe3c0);background-size:200% 100%;background-position:0 0;color:#0b0d0d;border:0;border-radius:8px;transition:background-position .5s,box-shadow .3s,transform .15s;cursor:pointer" style-hover="background-position:100% 0;box-shadow:0 0 30px -2px rgba(95,227,192,.65);transform:translateY(-1px)" style-active="transform:scale(.97)">{{ t.actionLabel }}</button>
+        </sc-if>
+        <button onClick="{{ t.onClose }}" style="font:inherit;font-size:13px;font-weight:800;padding:7px 12px;background:transparent;border:1px solid var(--color-divider);border-radius:8px;transition:background .25s,border-color .25s,box-shadow .25s,transform .15s;color:var(--color-text);cursor:pointer" style-hover="background:linear-gradient(135deg,rgba(95,227,192,.2),rgba(122,168,255,.16));border-color:rgba(95,227,192,.6);box-shadow:0 0 24px -4px rgba(95,227,192,.5);transform:translateY(-1px)" style-active="transform:scale(.97)">Понятно</button>
+      </div>
+    </div>
+  </sc-for>
+</div>
+
+<div style="position:fixed;left:24px;bottom:24px;width:340px;max-height:calc(100vh - 48px);overflow-y:auto;background:rgba(14,17,17,.88);backdrop-filter:blur(18px);color:var(--color-text);border:1px solid rgba(95,227,192,.2);border-radius:16px;z-index:30;box-shadow:0 20px 60px rgba(0,0,0,.5),0 0 40px -16px rgba(95,227,192,.4)">
+  <button onClick="{{ toggleSim }}" style="display:flex;width:100%;align-items:center;gap:8px;padding:12px 16px;font:inherit;font-size:13px;font-weight:800;background:transparent;border:0;color:inherit;cursor:pointer;text-align:left">
+    <div style="width:8px;height:8px;border-radius:50%;background:var(--color-accent);box-shadow:0 0 10px var(--color-accent);animation:pulse 1.8s ease-in-out infinite"></div>
+    <div style="flex:1">Симуляция прототипа</div>
+    <div style="font-weight:400;color:var(--color-neutral-700)">{{ simToggleLabel }}</div>
+  </button>
+  <sc-if value="{{ simOpen }}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:16px;padding:0 16px 16px;font-size:13px">
+      <div style="color:var(--color-neutral-700);font-size:12px">Этой панели нет в продукте — она управляет сетью и коллегами.</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="color:var(--color-neutral-700)">Сеть вашего клиента</div>
+        <div style="display:flex;gap:3px;padding:3px;border:1px solid rgba(255,255,255,.12);border-radius:10px">
+          <button onClick="{{ goOnline }}" style="flex:1;font:inherit;font-size:13px;padding:7px 10px;border:0;border-radius:7px;transition:background .3s,box-shadow .3s,color .3s;cursor:pointer;text-align:left;background:{{ netOn.bg }};color:{{ netOn.fg }}">Онлайн</button>
+          <button onClick="{{ goOffline }}" style="flex:1;font:inherit;font-size:13px;padding:7px 10px;border:0;border-radius:7px;transition:background .3s,box-shadow .3s,color .3s;cursor:pointer;text-align:left;background:{{ netOff.bg }};color:{{ netOff.fg }}">Офлайн</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="color:var(--color-neutral-700)">Ваша роль на сервере</div>
+        <div style="display:flex;gap:3px;padding:3px;border:1px solid rgba(255,255,255,.12);border-radius:10px">
+          <button onClick="{{ setEditor }}" style="flex:1;font:inherit;font-size:13px;padding:7px 10px;border:0;border-radius:7px;transition:background .3s,box-shadow .3s,color .3s;cursor:pointer;text-align:left;background:{{ rEd.bg }};color:{{ rEd.fg }}">editor</button>
+          <button onClick="{{ setViewer }}" style="flex:1;font:inherit;font-size:13px;padding:7px 10px;border:0;border-radius:7px;transition:background .3s,box-shadow .3s,color .3s;cursor:pointer;text-align:left;background:{{ rVw.bg }};color:{{ rVw.fg }}">viewer</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="flex:1;color:var(--color-neutral-700)">Коллеги</div>
+          <button onClick="{{ toggleBots }}" style="font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;transition:background .3s,box-shadow .3s;border:1px solid rgba(255,255,255,.12);background:{{ bots.bg }};color:{{ bots.fg }};cursor:pointer">{{ bots.label }}</button>
+        </div>
+        <button onClick="{{ actMove }}" style="font:inherit;font-size:13px;padding:8px 10px;text-align:left;background:transparent;border:1px solid rgba(255,255,255,.12);border-radius:8px;transition:background .25s,border-color .25s,box-shadow .25s,transform .15s;color:inherit;cursor:pointer" style-hover="background:linear-gradient(135deg,rgba(95,227,192,.2),rgba(122,168,255,.16));border-color:rgba(95,227,192,.6);box-shadow:0 0 24px -4px rgba(95,227,192,.5);transform:translateY(-1px)" style-active="transform:scale(.97)">Аня перетаскивает карточку</button>
+        <button onClick="{{ actType }}" style="font:inherit;font-size:13px;padding:8px 10px;text-align:left;background:transparent;border:1px solid rgba(255,255,255,.12);border-radius:8px;transition:background .25s,border-color .25s,box-shadow .25s,transform .15s;color:inherit;cursor:pointer" style-hover="background:linear-gradient(135deg,rgba(95,227,192,.2),rgba(122,168,255,.16));border-color:rgba(95,227,192,.6);box-shadow:0 0 24px -4px rgba(95,227,192,.5);transform:translateY(-1px)" style-active="transform:scale(.97)">{{ actTypeLabel }}</button>
+        <button onClick="{{ actConflict }}" disabled="{{ conflictDisabled }}" style="font:inherit;font-size:13px;padding:8px 10px;text-align:left;background:transparent;border:1px solid rgba(255,255,255,.12);border-radius:8px;transition:background .25s,border-color .25s,box-shadow .25s,transform .15s;color:inherit;cursor:pointer;opacity:{{ conflictOpacity }}" style-hover="background:linear-gradient(135deg,rgba(95,227,192,.2),rgba(122,168,255,.16));border-color:rgba(95,227,192,.6);box-shadow:0 0 24px -4px rgba(95,227,192,.5);transform:translateY(-1px)" style-active="transform:scale(.97)">{{ conflictLabel }}</button>
+        <div style="color:var(--color-neutral-700);font-size:12px;line-height:1.45">{{ conflictHint }}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;row-gap:4px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12);font-size:12px">
+        <div style="color:var(--color-neutral-700)">Версия доски на сервере</div><div>v.{{ serverVersion }}</div>
+        <div style="color:var(--color-neutral-700)">Ваших операций в очереди</div><div>{{ queueCount }}</div>
+        <div style="color:var(--color-neutral-700)">Правок коллег, ждут вас</div><div>{{ incomingCount }}</div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;botInterval&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:5,&quot;min&quot;:2,&quot;max&quot;:15,&quot;step&quot;:1,&quot;unit&quot;:&quot;с&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Симуляция&quot;},&quot;highlight&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Фон&quot;,&quot;Подчёркивание&quot;],&quot;default&quot;:&quot;Фон&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Чужие вставки&quot;},&quot;showCursors&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Присутствие&quot;}}">
+const COLS = [
+  { id: 'backlog', title: 'Бэклог' },
+  { id: 'progress', title: 'В работе' },
+  { id: 'review', title: 'Ревью' },
+  { id: 'done', title: 'Готово' },
+];
+const USERS = {
+  me: { name: 'Вы', ini: 'ВЫ', color: '#3a4242', h: 0, fem: false },
+  anya: { name: 'Аня', full: 'Аня Петрова', ini: 'АП', color: 'oklch(0.55 0.15 255)', h: 255, fem: true },
+  marat: { name: 'Марат', full: 'Марат Галиев', ini: 'МГ', color: 'oklch(0.55 0.15 150)', h: 150, fem: false },
+  lena: { name: 'Лена', full: 'Лена Ким', ini: 'ЛК', color: 'oklch(0.55 0.15 310)', h: 310, fem: true },
+};
+const BOTS = ['anya', 'marat', 'lena'];
+const tint = (u) => `oklch(0.55 0.15 ${USERS[u].h} / 0.3)`;
+const verb = (u, m) => u === 'me' ? 'Вы ' + m.replace(/л$/, 'ли').replace(/ла$/, 'ли') : USERS[u].name + ' ' + (USERS[u].fem ? m + 'а' : m);
+const colTitle = (id) => (COLS.find((c) => c.id === id) || {}).title;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const fmt = (ts) => new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+let N = 0;
+const uid = () => 'b' + (++N) + Math.random().toString(36).slice(2, 5);
+const omit = (o, k) => { const r = { ...o }; delete r[k]; return r; };
+
+const SNIPPETS = [
+  'Проверить порядок при одновременной вставке в одну позицию.',
+  'Добавить тест на повторную отправку операции после обрыва сети.',
+  'Ключи позиций сравниваем побайтово, COLLATE "C" уже в миграции.',
+  'Нужен ретрай с экспоненциальной задержкой.',
+  'Проверить поведение с двумя инстансами API за Redis.',
+  'Edge case: карточку удалили, пока операция ждала в очереди.',
+  'Покрыть интеграционным тестом через app.inject().',
+];
+
+const segText = (segs) => segs.map((s) => s.t).join('');
+function norm(segs) {
+  const out = [];
+  for (const s of segs) {
+    if (!s.t) continue;
+    const l = out[out.length - 1];
+    if (l && l.a === s.a && l.f === s.f) out[out.length - 1] = { ...l, t: l.t + s.t };
+    else out.push({ ...s });
+  }
+  return out;
+}
+function sliceSegs(segs, a, b) {
+  const out = []; let o = 0;
+  for (const s of segs) {
+    const e = o + s.t.length;
+    const x = Math.max(a, o), y = Math.min(b, e);
+    if (y > x) out.push({ ...s, t: s.t.slice(x - o, y - o) });
+    o = e;
+  }
+  return out;
+}
+// Character-level merge: diff base→draft, applied onto current segs (which may have grown at the end).
+function editSegs(segs, base, draft, u) {
+  let p = 0;
+  while (p < base.length && p < draft.length && base[p] === draft[p]) p++;
+  let s = 0;
+  while (s < base.length - p && s < draft.length - p && base[base.length - 1 - s] === draft[draft.length - 1 - s]) s++;
+  const ins = draft.slice(p, draft.length - s);
+  return norm([...sliceSegs(segs, 0, p), ...(ins ? [{ a: u, t: ins, f: false }] : []), ...sliceSegs(segs, base.length - s, Infinity)]);
+}
+const appendSeg = (segs, t, u, f) => norm([...segs, { a: u, t, f }]);
+
+const DESC = {
+  'RK-1': [['marat', 'User, Board, Column, Card, BoardMember. Позиции хранятся ключами fractional indexing, COLLATE "C".']],
+  'RK-2': [['lena', 'Access-токен живёт в памяти, refresh — в httpOnly cookie.']],
+  'RK-3': [['me', 'dnd-kit, ключ позиции считается между соседями, без перенумерации колонки.']],
+  'RK-4': [['lena', 'Одна комната на доску. События: card:moved, card:updated, presence.']],
+  'RK-5': [['anya', 'Показываем, кто сейчас на доске и какую карточку открыл каждый.']],
+  'RK-6': [['anya', 'Редактор описания — TipTap с расширением Collaboration.'], ['marat', 'Курсоры других пользователей через CollaborationCursor.']],
+  'RK-7': [['me', 'Храним состояние в IndexedDB через y-indexeddb, рядом — очередь перемещений карточек.'], ['anya', 'При восстановлении сети отправляем очередь по порядку, сервер подтверждает каждую операцию.']],
+  'RK-8': [['marat', 'Клиент присылает последнюю известную версию доски, сервер отвечает пропущенными изменениями.'], ['lena', 'Если разрыв слишком большой — перезагружаем доску целиком.']],
+  'RK-9': [['marat', 'Проверка ролей в preHandler-хуках Fastify.'], ['me', 'Офлайн-операции без прав: сервер отвечает 403, клиент откатывает изменения.']],
+  'RK-10': [['lena', 'Храним 90 дней, чистит фоновая задача BullMQ.']],
+  'RK-11': [['me', 'Playwright, два контекста браузера на одной доске.']],
+};
+const CARDS = [
+  ['backlog', 'RK-9', 'Роли owner / editor / viewer', 'Бэкенд', 'marat'],
+  ['backlog', 'RK-10', 'Audit log и undo/redo', 'Бэкенд', 'lena'],
+  ['backlog', 'RK-11', 'e2e: два браузера редактируют одну доску', 'Тесты', 'me'],
+  ['progress', 'RK-6', 'Описание карточки в TipTap поверх Yjs', 'Фронтенд', 'anya'],
+  ['progress', 'RK-7', 'Очередь синхронизации в IndexedDB', 'Фронтенд', 'me'],
+  ['progress', 'RK-8', 'Дельта-синхронизация по версии доски', 'Бэкенд', 'marat'],
+  ['review', 'RK-4', 'Socket.io-комнаты на каждую доску', 'Бэкенд', 'lena'],
+  ['review', 'RK-5', 'Индикатор присутствия на доске', 'Фронтенд', 'anya'],
+  ['done', 'RK-1', 'Prisma-схема: User, Board, Column, Card', 'Бэкенд', 'marat'],
+  ['done', 'RK-2', 'JWT access + refresh в httpOnly cookie', 'Бэкенд', 'lena'],
+  ['done', 'RK-3', 'Drag-and-drop и fractional indexing', 'Фронтенд', 'me'],
+];
+function initData() {
+  const now = Date.now();
+  const cards = {}, order = { backlog: [], progress: [], review: [], done: [] };
+  CARDS.forEach(([col, id, title, label, ass], i) => {
+    order[col].push(id);
+    cards[id] = {
+      id, title, label, ass,
+      blocks: (DESC[id] || []).map(([a, t]) => ({ id: uid(), segs: [{ a, t, f: false }] })),
+      history: [
+        { u: ass, text: verb(ass, 'переместил') + ' в «' + colTitle(col) + '»', ts: now - (i + 3) * 7 * 60000 },
+        { u: ass, text: verb(ass, 'создал') + ' карточку', ts: now - (i + 20) * 60 * 60000 },
+      ],
+    };
+  });
+  return { cards, order };
+}
+const colOf = (order, id) => Object.keys(order).find((k) => order[k].includes(id));
+function moveIn(order, id, to, idx) {
+  const from = colOf(order, id);
+  const fi = order[from].indexOf(id);
+  const next = { ...order, [from]: order[from].filter((x) => x !== id) };
+  let i = idx == null ? next[to].length : idx;
+  if (from === to && fi < i) i--;
+  i = Math.max(0, Math.min(i, next[to].length));
+  next[to] = [...next[to].slice(0, i), id, ...next[to].slice(i)];
+  return next;
+}
+const addHist = (cards, id, e) => ({ ...cards, [id]: { ...cards[id], history: [{ ts: Date.now(), ...e }, ...cards[id].history] } });
+function updBlock(cards, id, blockId, fn) {
+  const c = cards[id];
+  let blocks = c.blocks;
+  if (!blocks.find((b) => b.id === blockId)) blocks = [...blocks, { id: blockId, segs: [] }];
+  return { ...cards, [id]: { ...c, blocks: blocks.map((b) => (b.id === blockId ? { ...b, segs: fn(b.segs) } : b)) } };
+}
+const ON = { bg: 'linear-gradient(135deg,#5fe3c0,#7aa8ff)', fg: '#0b0d0d' };
+const OFF = { bg: 'transparent', fg: 'var(--color-text)' };
+
+class Component extends DCLogic {
+  boardRef = React.createRef();
+  timers = [];
+  busy = {};
+  jobs = {};
+  state = {
+    ...initData(),
+    view: 'board', online: true, syncing: false, role: 'editor', knownRole: 'editor', autoBots: true,
+    version: 148, queue: [], incoming: [], snapshot: null,
+    openId: null, tab: 'desc', editing: null, editBase: '', draft: '',
+    drag: null, dropAt: null, holds: {}, flashes: {}, typing: {}, cursors: {}, viewing: {},
+    toasts: [], simOpen: true,
+  };
+
+  componentDidMount() {
+    this.loop = setInterval(() => this.botTick(), (this.props.botInterval ?? 5) * 1000);
+    this.later(() => this.botMove('anya'), 1800);
+    this.later(() => this.botType('marat', 'RK-7'), 4200);
+    this.onKey = (e) => { if (e.key === 'Escape' && this.state.openId && !this.state.editing) this.setState({ openId: null }); };
+    window.addEventListener('keydown', this.onKey);
+  }
+  componentDidUpdate(pp) {
+    if (pp.botInterval !== this.props.botInterval) {
+      clearInterval(this.loop);
+      this.loop = setInterval(() => this.botTick(), (this.props.botInterval ?? 5) * 1000);
+    }
+  }
+  componentWillUnmount() {
+    clearInterval(this.loop);
+    this.timers.forEach(clearTimeout);
+    window.removeEventListener('keydown', this.onKey);
+  }
+  later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
+  isOff() { return !this.state.online || this.state.syncing; }
+  toast(t) {
+    const id = uid();
+    this.setState((st) => ({ toasts: [...st.toasts, { id, ...t }].slice(-3) }));
+    if (t.auto) this.later(() => this.dropToast(id), 5000);
+  }
+  dropToast(id) { this.setState((st) => ({ toasts: st.toasts.filter((t) => t.id !== id) })); }
+
+  pointCursor(u, id) {
+    requestAnimationFrame(() => {
+      const w = this.boardRef.current;
+      const el = w && w.querySelector(`[data-card="${id}"]`);
+      if (!el) return;
+      const a = w.getBoundingClientRect(), b = el.getBoundingClientRect();
+      this.setState((st) => ({ cursors: { ...st.cursors, [u]: { x: b.left - a.left + b.width * 0.72, y: b.top - a.top + b.height * 0.5, vis: true } } }));
+    });
+  }
+  hideCursor(u) {
+    this.later(() => this.setState((st) => (st.cursors[u] ? { cursors: { ...st.cursors, [u]: { ...st.cursors[u], vis: false } } } : null)), 2600);
+  }
+
+  botTick() {
+    if (!this.state.autoBots) return;
+    const free = BOTS.filter((u) => !this.busy[u]);
+    if (!free.length) return;
+    const u = pick(free);
+    Math.random() < 0.55 ? this.botMove(u) : this.botType(u);
+  }
+
+  botMove(u, cardId, toCol) {
+    const s = this.state;
+    const ids = Object.keys(s.cards).filter((id) => id !== (s.drag && s.drag.id) && !s.holds[id]);
+    const id = cardId || pick(ids);
+    if (!id) return;
+    const from = colOf(s.order, id);
+    const to = toCol || pick(COLS.map((c) => c.id).filter((c) => c !== from));
+    const idx = Math.floor(Math.random() * (s.order[to].length + 1));
+    const op = { type: 'move', u, id, to, idx, ts: Date.now() };
+    if (this.isOff()) { this.setState((st) => ({ incoming: [...st.incoming, op] })); return; }
+    this.busy[u] = true;
+    this.setState((st) => ({ holds: { ...st.holds, [id]: u } }));
+    this.pointCursor(u, id);
+    this.later(() => {
+      if (this.isOff()) {
+        this.setState((st) => ({ incoming: [...st.incoming, op], holds: omit(st.holds, id) }));
+        this.busy[u] = false; return;
+      }
+      this.setState((st) => ({
+        order: moveIn(st.order, id, to, idx), version: st.version + 1,
+        holds: omit(st.holds, id), flashes: { ...st.flashes, [id]: u },
+        cards: addHist(st.cards, id, { u, text: verb(u, 'переместил') + ' в «' + colTitle(to) + '»' }),
+      }), () => this.pointCursor(u, id));
+      this.later(() => { this.setState((st) => ({ flashes: omit(st.flashes, id) })); this.busy[u] = false; }, 1800);
+      this.hideCursor(u);
+    }, 1000);
+  }
+
+  botType(u, cardId) {
+    const s = this.state;
+    const id = cardId || pick(Object.keys(s.cards));
+    const card = s.cards[id];
+    const text = pick(SNIPPETS);
+    const busyBlocks = new Set(Object.values(s.typing).map((t) => t.blockId));
+    const blocks = card.blocks.filter((b) => !(s.openId === id && s.editing === b.id) && !busyBlocks.has(b.id) && segText(b.segs));
+    const newBlock = !blocks.length || Math.random() < 0.35;
+    const blockId = newBlock ? uid() : pick(blocks).id;
+    const full = newBlock ? text : ' ' + text;
+    if (this.isOff()) { this.setState((st) => ({ incoming: [...st.incoming, { type: 'insert', u, id, blockId, text: full, ts: Date.now() }] })); return; }
+    this.busy[u] = true;
+    this.pointCursor(u, id);
+    this.setState((st) => ({ typing: { ...st.typing, [u]: { id, blockId } }, viewing: { ...st.viewing, [u]: id } }));
+    const job = { u, id, blockId, full, text, i: 0, done: false };
+    this.jobs[u] = job;
+    const tick = () => {
+      if (job.done) return;
+      const ch = full.slice(job.i, job.i + 2); job.i += 2;
+      this.setState((st) => ({ cards: updBlock(st.cards, id, blockId, (segs) => appendSeg(segs, ch, u, true)) }));
+      if (job.i < full.length) this.later(tick, 45 + Math.random() * 60);
+      else {
+        job.done = true; delete this.jobs[u];
+        this.setState((st) => ({ typing: omit(st.typing, u), version: st.version + 1, cards: addHist(st.cards, id, { u, text: verb(u, 'дописал') + ' описание: «' + text + '»' }) }));
+        this.later(() => this.setState((st) => ({ viewing: omit(st.viewing, u) })), 3000);
+        this.busy[u] = false;
+        this.hideCursor(u);
+      }
+    };
+    this.later(tick, 600);
+  }
+
+  canEdit() { return this.state.knownRole === 'editor'; }
+
+  localOp(st, id, kind, label, histText) {
+    const off = !st.online || st.syncing;
+    let queue = st.queue;
+    if (off) {
+      queue = queue.filter((q) => !(q.id === id && q.kind === kind));
+      queue = [...queue, { id, kind, label, ts: Date.now() }];
+    }
+    return {
+      queue, version: off ? st.version : st.version + 1,
+      cards: addHist(st.cards, id, { u: 'me', text: histText, tag: off ? 'офлайн' : null }),
+    };
+  }
+
+  moveLocal(id, to, idx) {
+    if (!this.canEdit()) return;
+    this.setState((st) => {
+      if (colOf(st.order, id) === to && idx == null) return null;
+      const order = moveIn(st.order, id, to, idx);
+      const o = this.localOp(st, id, 'move', id + ' → ' + colTitle(to), 'Вы переместили в «' + colTitle(to) + '»');
+      return { order, ...o, cards: o.cards };
+    });
+  }
+
+  startEdit(blockId) {
+    if (!this.canEdit()) return;
+    if (this.state.editing) this.commitEdit();
+    this.setState((st) => {
+      const b = st.cards[st.openId].blocks.find((x) => x.id === blockId);
+      const t = b ? segText(b.segs) : '';
+      return { editing: blockId, editBase: t, draft: t };
+    });
+  }
+  commitEdit = () => {
+    const st = this.state;
+    if (!st.editing || !st.openId) return;
+    const { openId: id, editing: bid, editBase: base, draft } = st;
+    if (draft === base) {
+      this.setState((s) => {
+        const c = s.cards[id];
+        const blocks = c.blocks.filter((b) => b.id !== bid || segText(b.segs));
+        return { editing: null, cards: { ...s.cards, [id]: { ...c, blocks } } };
+      });
+      return;
+    }
+    this.setState((s) => {
+      let cards = updBlock(s.cards, id, bid, (segs) => editSegs(segs, base, draft, 'me'));
+      const c = cards[id];
+      cards = { ...cards, [id]: { ...c, blocks: c.blocks.filter((b) => segText(b.segs)) } };
+      const o = this.localOp({ ...s, cards }, id, 'desc', id + ' · описание', 'Вы изменили описание');
+      return { editing: null, ...o };
+    });
+  };
+
+  goOffline = () => {
+    if (!this.state.online) return;
+    if (this.state.editing) this.commitEdit();
+    // Flush in-progress remote typing: the rest of the sentence arrived just before the disconnect.
+    const jobs = Object.values(this.jobs);
+    jobs.forEach((j) => { j.done = true; this.busy[j.u] = false; });
+    this.jobs = {};
+    this.setState((st) => {
+      let cards = st.cards;
+      jobs.forEach((j) => {
+        const rest = j.full.slice(j.i);
+        if (rest) cards = updBlock(cards, j.id, j.blockId, (segs) => appendSeg(segs, rest, j.u, true));
+        cards = addHist(cards, j.id, { u: j.u, text: verb(j.u, 'дописал') + ' описание: «' + j.text + '»' });
+      });
+      return { online: false, cards, version: st.version + jobs.length, snapshot: { cards, order: st.order }, holds: {}, cursors: {}, viewing: {}, typing: {} };
+    });
+  };
+  goOnline = () => {
+    if (this.state.online) return;
+    if (this.state.editing) this.commitEdit();
+    this.setState({ online: true, syncing: true });
+    this.later(() => this.finishSync(), 1400);
+  };
+
+  finishSync() {
+    const st = this.state;
+    const rejected = st.role === 'viewer' && st.queue.length > 0;
+    const myMoves = new Set(st.queue.filter((q) => q.kind === 'move').map((q) => q.id));
+    const myDesc = new Set(st.queue.filter((q) => q.kind === 'desc').map((q) => q.id));
+    let cards = rejected ? st.snapshot.cards : st.cards;
+    let order = rejected ? st.snapshot.order : st.order;
+    const flashes = {}, conflicts = [], merged = new Set();
+    for (const op of st.incoming) {
+      if (op.type === 'move') {
+        if (!rejected && myMoves.has(op.id)) {
+          conflicts.push(op);
+          cards = addHist(cards, op.id, { u: op.u, text: verb(op.u, 'переместил') + ' в «' + colTitle(op.to) + '»', ts: op.ts, tag: 'перекрыто вашим перемещением' });
+          continue;
+        }
+        order = moveIn(order, op.id, op.to, op.idx);
+        cards = addHist(cards, op.id, { u: op.u, text: verb(op.u, 'переместил') + ' в «' + colTitle(op.to) + '»', ts: op.ts, tag: 'пока вы были офлайн' });
+        flashes[op.id] = op.u;
+      } else {
+        cards = updBlock(cards, op.id, op.blockId, (segs) => appendSeg(segs, segs.length ? op.text : op.text.trimStart(), op.u, true));
+        cards = addHist(cards, op.id, { u: op.u, text: verb(op.u, 'дописал') + ' описание', ts: op.ts, tag: myDesc.has(op.id) && !rejected ? 'объединено с вашими правками' : 'пока вы были офлайн' });
+        if (!rejected && myDesc.has(op.id)) merged.add(op.id);
+        flashes[op.id] = op.u;
+      }
+    }
+    if (rejected) {
+      new Set(st.queue.map((q) => q.id)).forEach((id) => {
+        cards = addHist(cards, id, { u: 'me', text: 'Ваши офлайн-изменения отклонены сервером', tag: '403 · откат' });
+      });
+    }
+    const sent = rejected ? 0 : st.queue.length;
+    this.setState({
+      cards, order, flashes, queue: [], incoming: [], snapshot: null, syncing: false,
+      knownRole: st.role, version: st.version + st.incoming.length + sent,
+      editing: null,
+    });
+    this.later(() => this.setState({ flashes: {} }), 2600);
+
+    if (rejected) {
+      this.toast({ kind: 'err', kicker: 'Ошибка 403', title: 'У вас больше нет прав на редактирование', body: `Пока вы были офлайн, роль сменили на viewer. ${st.queue.length} ${st.queue.length === 1 ? 'изменение не сохранено' : 'изменений не сохранены'} и откачены.` });
+    }
+    conflicts.forEach((op) => {
+      const mine = colOf(order, op.id);
+      this.toast({
+        kind: 'conflict', kicker: 'Конфликт перемещения · ' + op.id,
+        title: 'Карточку двигали двое',
+        body: `${verb(op.u, 'переместил')} её в «${colTitle(op.to)}», пока вы были офлайн. Ваше перемещение в «${colTitle(mine)}» пришло позже и применено.`,
+        actionLabel: 'Вернуть в «' + colTitle(op.to) + '»',
+        action: () => this.moveLocal(op.id, op.to, null),
+      });
+    });
+    merged.forEach((id) => {
+      this.toast({
+        kicker: 'Слияние · ' + id, title: 'Описание объединено',
+        body: 'Ваши офлайн-правки и правки коллег сохранены. Чужие вставки подсвечены в описании.',
+        actionLabel: 'Открыть карточку', action: () => this.setState({ openId: id, tab: 'desc' }),
+      });
+    });
+    if (!rejected && !conflicts.length && !merged.size && (sent || st.incoming.length)) {
+      this.toast({ auto: true, kicker: 'Синхронизировано', title: 'Ничего не потеряно', body: `Отправлено ваших изменений: ${sent}. Получено от коллег: ${st.incoming.length}.` });
+    }
+  }
+
+  setRole(role) {
+    this.setState((st) => ({ role, knownRole: st.online && !st.syncing ? role : st.knownRole }));
+    if (this.state.online && role !== this.state.role) {
+      if (this.state.editing) this.setState({ editing: null });
+      this.toast({ auto: true, kicker: 'Доступ', title: role === 'viewer' ? 'Вам выдали роль viewer' : 'Права на редактирование возвращены', body: role === 'viewer' ? 'Доска доступна только для просмотра.' : 'Снова можно двигать карточки и править описания.' });
+    }
+  }
+
+  actConflict = () => {
+    const s = this.state;
+    const q = [...s.queue].reverse().find((x) => x.kind === 'move');
+    if (s.online || !q) return;
+    const mine = colOf(s.order, q.id);
+    const snapCol = colOf(s.snapshot.order, q.id);
+    const to = COLS.map((c) => c.id).find((c) => c !== mine && c !== snapCol) || COLS.find((c) => c.id !== mine).id;
+    this.setState((st) => ({ incoming: [...st.incoming, { type: 'move', u: 'marat', id: q.id, to, idx: 0, ts: Date.now() }] }));
+    this.toast({ auto: true, kicker: 'Симуляция', title: `Марат переместил ${q.id} в «${colTitle(to)}» на сервере`, body: 'Вы этого пока не видите. Включите сеть, чтобы увидеть разрешение конфликта.' });
+  };
+
+  renderVals() {
+    const s = this.state;
+    const off = !s.online || s.syncing;
+    const canEdit = s.knownRole === 'editor';
+    const hl = this.props.highlight ?? 'Фон';
+    const showCursors = this.props.showCursors ?? true;
+    const queuedIds = new Set(s.queue.map((q) => q.id));
+
+    const freshOf = (c) => {
+      const names = [...new Set(c.blocks.flatMap((b) => b.segs.filter((x) => x.f && x.a !== 'me').map((x) => x.a)))];
+      return names;
+    };
+    const cardVM = (id, i, colId) => {
+      const c = s.cards[id];
+      const hold = s.holds[id], flash = s.flashes[id];
+      const who = hold || flash;
+      const fresh = freshOf(c);
+      const last = c.history[0];
+      const dragging = s.drag && s.drag.id === id;
+      return {
+        id, title: c.title, label: c.label,
+        assName: USERS[c.ass].full || 'Вы', assIni: USERS[c.ass].ini, assColor: USERS[c.ass].color,
+        ring: who ? USERS[who].color : 'transparent',
+        badge: hold ? USERS[hold].name + ' двигает' : flash ? verb(flash, 'изменил').replace(/^\S+ /, USERS[flash].name + ' ') : '',
+        badgeColor: who ? USERS[who].color : 'transparent',
+        freshText: fresh.length ? 'Новое в описании · ' + fresh.map((u) => USERS[u].name).join(', ') : '',
+        queued: queuedIds.has(id) && off,
+        opacity: dragging ? 0.35 : 1,
+        cursor: canEdit ? 'grab' : 'pointer',
+        draggable: canEdit,
+        updated: last ? fmt(last.ts) + ' · ' + USERS[last.u].name : '',
+        dropBefore: !!(s.dropAt && s.dropAt.col === colId && s.dropAt.idx === i && !dragging),
+        onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); this.setState({ drag: { id } }); },
+        onDragEnd: () => this.setState({ drag: null, dropAt: null }),
+        onDragOver: (e) => {
+          if (!s.drag) return;
+          e.preventDefault(); e.stopPropagation();
+          const r = e.currentTarget.getBoundingClientRect();
+          const idx = e.clientY < r.top + r.height / 2 ? i : i + 1;
+          if (!s.dropAt || s.dropAt.col !== colId || s.dropAt.idx !== idx) this.setState({ dropAt: { col: colId, idx } });
+        },
+        onClick: () => { if (this.state.editing) this.commitEdit(); this.setState({ openId: id, tab: 'desc' }); },
+      };
+    };
+    const columns = COLS.map((col) => {
+      const ids = s.order[col.id];
+      return {
+        ...col, count: ids.length,
+        bg: s.dropAt && s.dropAt.col === col.id ? 'rgba(95,227,192,.05)' : 'transparent',
+        cards: ids.map((id, i) => cardVM(id, i, col.id)),
+        dropEnd: !!(s.dropAt && s.dropAt.col === col.id && s.dropAt.idx === ids.length),
+        onDragOver: (e) => {
+          if (!s.drag) return;
+          e.preventDefault();
+          if (e.target === e.currentTarget && (!s.dropAt || s.dropAt.col !== col.id || s.dropAt.idx !== ids.length)) this.setState({ dropAt: { col: col.id, idx: ids.length } });
+        },
+        onDrop: (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const d = this.state.drag, at = this.state.dropAt;
+          this.setState({ drag: null, dropAt: null });
+          if (d && at) this.moveLocal(d.id, at.col, at.idx);
+        },
+      };
+    });
+
+    const where = (u) => {
+      const t = s.typing[u]; const h = Object.keys(s.holds).find((k) => s.holds[k] === u);
+      if (t) return 'печатает в ' + t.id;
+      if (h) return 'двигает ' + h;
+      if (s.viewing[u]) return 'смотрит ' + s.viewing[u];
+      return 'на доске';
+    };
+    const presence = [
+      { ini: 'ВЫ', color: USERS.me.color, title: 'Вы', opacity: 1 },
+      ...BOTS.map((u) => ({ ini: USERS[u].ini, color: USERS[u].color, title: off ? USERS[u].full + ' — неизвестно, вы офлайн' : USERS[u].full + ' — ' + where(u), opacity: off ? 0.3 : 1 })),
+    ];
+    const sync = s.syncing
+      ? { label: 'Синхронизация…', dot: 'var(--color-accent-400)', bg: 'transparent', fg: 'var(--color-text)', border: 'var(--color-divider)' }
+      : !s.online
+        ? { label: s.queue.length ? `Офлайн · ${s.queue.length} в очереди` : 'Офлайн · изменений нет', dot: '#ff6a50', bg: 'rgba(255,106,80,.12)', fg: '#ffb4a6', border: 'rgba(255,106,80,.5)' }
+        : { label: 'Синхронизировано · v.' + s.version, dot: '#5fe3c0', bg: 'transparent', fg: 'var(--color-text)', border: 'var(--color-divider)' };
+
+    const cursorList = showCursors && !off
+      ? Object.keys(s.cursors).map((u) => ({ name: USERS[u].name, color: USERS[u].color, x: Math.round(s.cursors[u].x), y: Math.round(s.cursors[u].y), opacity: s.cursors[u].vis ? 1 : 0 }))
+      : [];
+
+    const oc = s.openId && s.cards[s.openId];
+    let open = {}, blocks = [], history = [], hereList = [], freshNote = '';
+    if (oc) {
+      open = { id: oc.id, title: oc.title, label: oc.label, col: colOf(s.order, oc.id), assName: USERS[oc.ass].full || 'Вы', assIni: USERS[oc.ass].ini, assColor: USERS[oc.ass].color };
+      blocks = oc.blocks.map((b) => {
+        const carets = off ? [] : BOTS.filter((u) => s.typing[u] && s.typing[u].id === oc.id && s.typing[u].blockId === b.id).map((u) => ({ name: USERS[u].name, color: USERS[u].color }));
+        return {
+          editing: s.editing === b.id, view: s.editing !== b.id,
+          empty: !segText(b.segs) && !carets.length,
+          cursor: canEdit ? 'text' : 'default',
+          onEdit: () => this.startEdit(b.id),
+          carets,
+          segs: b.segs.map((x) => {
+            const other = x.f && x.a !== 'me';
+            return {
+              t: x.t, who: USERS[x.a].full || 'Вы',
+              bg: other && hl === 'Фон' ? tint(x.a) : 'transparent',
+              line: other ? `inset 0 -2px 0 ${USERS[x.a].color}` : 'none',
+            };
+          }),
+        };
+      });
+      if (s.editing && !oc.blocks.find((b) => b.id === s.editing)) blocks.push({ editing: true, view: false, segs: [], carets: [] });
+      const fr = freshOf(oc);
+      freshNote = fr.length ? 'Новые вставки: ' + fr.map((u) => USERS[u].name).join(', ') + '. Они подсвечены цветом автора и уже слиты с текстом.' : '';
+      history = oc.history.map((e) => ({
+        ini: USERS[e.u].ini, color: USERS[e.u].color, text: e.text, time: fmt(e.ts), tag: e.tag || '',
+        tagBd: e.tag && /403|перекрыто/.test(e.tag) ? 'rgba(255,106,80,.55)' : 'var(--color-divider)',
+        tagFg: e.tag && /403|перекрыто/.test(e.tag) ? '#ffb4a6' : 'var(--color-neutral-700)',
+      }));
+      hereList = [{ ini: 'ВЫ', color: USERS.me.color, text: s.editing ? 'Вы · правите' : 'Вы' }];
+      if (!off) BOTS.forEach((u) => {
+        const t = s.typing[u];
+        if ((t && t.id === oc.id) || s.viewing[u] === oc.id || s.holds[oc.id] === u) hereList.push({ ini: USERS[u].ini, color: USERS[u].color, text: USERS[u].name + (t && t.id === oc.id ? ' · печатает' : '') });
+      });
+    }
+
+    const lastMove = [...s.queue].reverse().find((q) => q.kind === 'move');
+    const conflictDisabled = s.online || !lastMove;
+
+    return {
+      isBoard: s.view === 'board', isList: s.view === 'list',
+      setBoard: () => this.setState({ view: 'board' }), setList: () => this.setState({ view: 'list', cursors: {} }),
+      vBoard: s.view === 'board' ? { bg: 'linear-gradient(135deg,#5fe3c0,#7aa8ff)', fg: '#0b0d0d' } : { bg: 'transparent', fg: 'var(--color-text)' },
+      vList: s.view === 'list' ? { bg: 'linear-gradient(135deg,#5fe3c0,#7aa8ff)', fg: '#0b0d0d' } : { bg: 'transparent', fg: 'var(--color-text)' },
+      presence, sync,
+      showOffline: !s.online, showSyncing: s.syncing,
+      syncingText: `Отправляем ваши изменения (${s.queue.length}) и получаем пропущенные с версии v.${s.version} (${s.incoming.length})…`,
+      showViewer: s.online && !s.syncing && s.knownRole === 'viewer',
+      queueItems: s.queue.map((q) => ({ label: q.label })),
+      columns, boardRef: this.boardRef, cursorList,
+
+      hasOpen: !!oc, open, blocks, history, hereList, freshNote, histCount: oc ? oc.history.length : 0,
+      closeOpen: () => { if (this.state.editing) this.commitEdit(); this.setState({ openId: null }); },
+      statusOptions: COLS, readOnly: !canEdit, canEdit,
+      onStatus: (e) => this.moveLocal(oc.id, e.target.value, null),
+      isDesc: s.tab === 'desc', isHist: s.tab === 'hist',
+      tabDesc: () => this.setState({ tab: 'desc' }), tabHist: () => { if (this.state.editing) this.commitEdit(); this.setState({ tab: 'hist' }); },
+      tDesc: s.tab === 'desc' ? { bd: 'var(--color-accent)', fg: 'var(--color-text)' } : { bd: 'transparent', fg: 'var(--color-neutral-700)' },
+      tHist: s.tab === 'hist' ? { bd: 'var(--color-accent)', fg: 'var(--color-text)' } : { bd: 'transparent', fg: 'var(--color-neutral-700)' },
+      clearFresh: () => this.setState((st) => {
+        const c = st.cards[st.openId];
+        return { cards: { ...st.cards, [c.id]: { ...c, blocks: c.blocks.map((b) => ({ ...b, segs: norm(b.segs.map((x) => ({ ...x, f: false }))) })) } } };
+      }),
+      addBlock: () => {
+        if (this.state.editing) this.commitEdit();
+        this.setState({ editing: uid(), editBase: '', draft: '' });
+      },
+      draft: s.draft,
+      onDraft: (e) => { this.setState({ draft: e.target.value }); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; },
+      commitEdit: this.commitEdit,
+      onEditKey: (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); } },
+      taRef: this.taRef,
+
+      toastRight: oc ? 564 : 24,
+      toasts: s.toasts.map((t) => ({
+        kicker: t.kicker, title: t.title, body: t.body, actionLabel: t.actionLabel || '',
+        bd: t.kind === 'err' || t.kind === 'conflict' ? '#ff6a50' : '#5fe3c0',
+        onAction: () => { t.action && t.action(); this.dropToast(t.id); },
+        onClose: () => this.dropToast(t.id),
+      })),
+
+      simOpen: s.simOpen, simToggleLabel: s.simOpen ? 'Свернуть' : 'Развернуть',
+      toggleSim: () => this.setState({ simOpen: !s.simOpen }),
+      goOnline: this.goOnline, goOffline: this.goOffline,
+      netOn: s.online ? ON : OFF, netOff: !s.online ? ON : OFF,
+      rEd: s.role === 'editor' ? ON : OFF, rVw: s.role === 'viewer' ? ON : OFF,
+      setEditor: () => this.setRole('editor'), setViewer: () => this.setRole('viewer'),
+      bots: s.autoBots ? { label: 'Действуют сами', bg: 'linear-gradient(135deg,#5fe3c0,#7aa8ff)', fg: '#0b0d0d' } : { label: 'На паузе', bg: 'transparent', fg: 'var(--color-bg)' },
+      toggleBots: () => this.setState({ autoBots: !s.autoBots }),
+      actMove: () => this.botMove('anya', oc ? oc.id : null),
+      actType: () => this.botType('marat', oc ? oc.id : null),
+      actTypeLabel: oc ? `Марат дописывает описание ${oc.id}` : 'Марат дописывает описание',
+      actConflict: this.actConflict, conflictDisabled, conflictOpacity: conflictDisabled ? 0.45 : 1,
+      conflictLabel: lastMove ? `Марат двигает ${lastMove.id} на сервере` : 'Марат двигает ту же карточку',
+      conflictHint: s.online ? 'Для конфликта: включите «Офлайн», перетащите карточку, нажмите эту кнопку и снова «Онлайн».' : lastMove ? 'Затем включите «Онлайн» и посмотрите, как разрешится конфликт.' : 'Перетащите любую карточку, пока вы офлайн.',
+      serverVersion: s.version + s.incoming.length,
+      queueCount: s.queue.length, incomingCount: s.incoming.length,
+    };
+  }
+
+  taRef = (el) => {
+    if (el && document.activeElement !== el) {
+      el.focus();
+      el.style.height = 'auto';
+      el.style.height = el.scrollHeight + 'px';
+      const n = el.value.length; el.setSelectionRange(n, n);
+    }
+  };
+}
+</script>
+</body>
+</html>

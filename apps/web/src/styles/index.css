@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/*
+ * Тема из дизайна (design/Kanban Sync Prototype v2.dc.html): тёмная палитра,
+ * мятный акцент с голубым партнёром для градиентов, шрифт Archivo и радиусы.
+ */
+@theme {
+  --color-bg: #0b0d0d;
+  --color-surface: #131616;
+  --color-ink: #eaf0ee;
+  --color-divider: rgb(255 255 255 / 0.1);
+
+  --color-neutral-100: #1a1e1e;
+  --color-neutral-200: #202525;
+  --color-neutral-300: #2c3232;
+  --color-neutral-400: #4a5151;
+  --color-neutral-500: #6b7373;
+  --color-neutral-600: #879090;
+  --color-neutral-700: #a0a9a8;
+  --color-neutral-800: #c3cac9;
+  --color-neutral-900: #e2e7e6;
+
+  --color-accent: #5fe3c0;
+  --color-accent-100: rgb(95 227 192 / 0.1);
+  --color-accent-200: rgb(95 227 192 / 0.18);
+  --color-accent-300: rgb(95 227 192 / 0.35);
+  --color-accent-400: #8cf0d4;
+  --color-accent-600: #3fcfa8;
+  --color-accent-700: #7ee8c8;
+  --color-accent-800: #a6f3dd;
+  --color-accent-900: #d0fbee;
+
+  /* Второй цвет градиентов (логотип, активные переключатели) */
+  --color-sky: #7aa8ff;
+
+  /* Офлайн и ошибки */
+  --color-danger: #ff6a50;
+  --color-danger-soft: #ffb4a6;
+
+  --font-heading: 'Archivo', system-ui, sans-serif;
+  --font-body: 'Archivo', system-ui, sans-serif;
+
+  --radius-chip: 6px;
+  --radius-segment: 7px;
+  --radius-control: 8px;
+  --radius-group: 10px;
+  --radius-card: 14px;
+
+  --shadow-lg: 0 20px 60px rgb(0 0 0 / 0.55);
+  --shadow-logo: 0 0 18px rgb(95 227 192 / 0.55);
+  --shadow-card-hover: 0 0 0 1px rgb(95 227 192 / 0.2), 0 14px 44px -10px rgb(95 227 192 / 0.45);
+  --shadow-avatar-ring: 0 0 0 2px var(--color-bg);
+
+  --animate-pulse-dot: pulse-dot 1.8s ease-in-out infinite;
+  --animate-rise: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.4;
+      transform: scale(0.7);
+    }
+  }
+
+  @keyframes rise {
+    from {
+      transform: translateY(10px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+
+/* Фон приложения: два мягких свечения поверх основного цвета */
+@utility bg-app {
+  background:
+    radial-gradient(900px 420px at 30% -120px, rgb(95 227 192 / 0.1), transparent 70%),
+    radial-gradient(700px 380px at 90% 0, rgb(122 168 255 / 0.07), transparent 70%), var(--color-bg);
+}
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  * {
+    scrollbar-color: var(--color-neutral-300) transparent;
+  }
+
+  ::selection {
+    background: rgb(95 227 192 / 0.3);
+  }
+}
