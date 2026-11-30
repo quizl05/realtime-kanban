@@ -1,6 +1,7 @@
 import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { HttpError, unauthorized } from '../../lib/http-error.js';
+import { isUniqueViolation } from '../../lib/prisma-errors.js';
 import {
   authResponseSchema,
   loginBodySchema,
@@ -28,10 +29,6 @@ export interface AuthRoutesOptions {
 }
 
 const toPublicUser = ({ id, email, name }: PublicUser): PublicUser => ({ id, email, name });
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
-}
 
 const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (app, opts) => {
   const rateLimit = { max: opts.rateLimitMax, timeWindow: '1 minute' };

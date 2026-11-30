@@ -1,5 +1,6 @@
 import { useParams } from 'react-router';
 import { AppHeader } from '../components/AppHeader';
+import { UserMenu } from '../features/auth/UserMenu';
 import { BoardCanvas } from '../features/board/components/BoardCanvas';
 import { PresenceStack } from '../features/board/components/PresenceStack';
 import { SyncStatus } from '../features/board/components/SyncStatus';
@@ -26,6 +27,7 @@ export function BoardPage() {
           <>
             <PresenceStack presence={board.presence} users={board.users} />
             <SyncStatus state={{ kind: 'synced', version: board.version }} />
+            <UserMenu />
           </>
         }
       />

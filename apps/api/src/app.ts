@@ -6,7 +6,9 @@ import {
 } from 'fastify-type-provider-zod';
 import type { Env } from './config/env.js';
 import authRoutes from './modules/auth/auth.routes.js';
+import boardsRoutes from './modules/boards/boards.routes.js';
 import authPlugin from './plugins/auth.js';
+import corsPlugin from './plugins/cors.js';
 import errorsPlugin from './plugins/errors.js';
 import healthPlugin from './plugins/health.js';
 import prismaPlugin from './plugins/prisma.js';
@@ -30,6 +32,7 @@ export function buildApp({ env, logger = false }: BuildAppOptions) {
   app.setSerializerCompiler(serializerCompiler);
 
   app.register(errorsPlugin);
+  app.register(corsPlugin, { webOrigin: env.WEB_ORIGIN });
   app.register(prismaPlugin, { databaseUrl: env.DATABASE_URL });
   app.register(redisPlugin, { redisUrl: env.REDIS_URL });
   app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
@@ -41,6 +44,7 @@ export function buildApp({ env, logger = false }: BuildAppOptions) {
     rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
     secureCookies: env.NODE_ENV === 'production',
   });
+  app.register(boardsRoutes, { prefix: '/boards' });
 
   return app;
 }

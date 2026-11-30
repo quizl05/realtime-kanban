@@ -1,18 +1,14 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { createQueryClient } from '../app/query-client';
-import { routes } from '../app/routes';
+import { createFakeFetch, json, session } from '../test/fake-api';
+import { renderApp } from '../test/render-app';
 
+/** Доска доступна только с сессией: refresh отвечает успехом */
 function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+  const api = createFakeFetch(({ path: apiPath }) =>
+    apiPath === '/auth/refresh' ? json(200, session('token')) : json(404, {}),
   );
-  return router;
+  return renderApp(path, api.fetch).router;
 }
 
 describe('экран доски', () => {
