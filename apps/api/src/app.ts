@@ -5,9 +5,12 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import type { Env } from './config/env.js';
+import authRoutes from './modules/auth/auth.routes.js';
+import authPlugin from './plugins/auth.js';
 import errorsPlugin from './plugins/errors.js';
 import healthPlugin from './plugins/health.js';
 import prismaPlugin from './plugins/prisma.js';
+import rateLimitPlugin from './plugins/rate-limit.js';
 import redisPlugin from './plugins/redis.js';
 
 export interface BuildAppOptions {
@@ -20,7 +23,8 @@ export interface BuildAppOptions {
  * Body / query / params валидируются Zod-схемами из `schema` маршрута.
  */
 export function buildApp({ env, logger = false }: BuildAppOptions) {
-  const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
+  // trustProxy: за прокси request.ip берётся из X-Forwarded-For, иначе это адрес самого прокси
+  const app = Fastify({ logger, trustProxy: env.TRUST_PROXY }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -28,7 +32,15 @@ export function buildApp({ env, logger = false }: BuildAppOptions) {
   app.register(errorsPlugin);
   app.register(prismaPlugin, { databaseUrl: env.DATABASE_URL });
   app.register(redisPlugin, { redisUrl: env.REDIS_URL });
+  app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
+  app.register(rateLimitPlugin);
   app.register(healthPlugin);
+  app.register(authRoutes, {
+    prefix: '/auth',
+    refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
+    rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
+    secureCookies: env.NODE_ENV === 'production',
+  });
 
   return app;
 }

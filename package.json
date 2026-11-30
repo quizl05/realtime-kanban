@@ -16,7 +16,8 @@
     "test": "pnpm -r --if-present test",
     "db:migrate": "pnpm --filter @kanban/api db:migrate",
     "db:generate": "pnpm --filter @kanban/api db:generate",
-    "dev:api": "pnpm --filter @kanban/api dev"
+    "dev:api": "pnpm --filter @kanban/api dev",
+    "dev:web": "pnpm --filter @kanban/web dev"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

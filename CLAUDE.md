@@ -29,8 +29,16 @@
 - `pnpm db:migrate`: создать и применить миграцию Prisma
 - `pnpm db:generate`: сгенерировать Prisma-клиент
 - `pnpm dev:api`: запустить API в режиме разработки
+- `pnpm dev:web`: запустить фронтенд в режиме разработки (http://localhost:5173)
 - API это ESM, в относительных импортах пишем `.js`
 - Интеграционные тесты требуют `pnpm docker:up`
+
+## Фронтенд
+
+- Стек `apps/web`: Vite, React 19, Tailwind 4, TanStack Query, React Router
+- Цвета, шрифты и радиусы только из темы Tailwind (`@theme` в `apps/web/src/styles/index.css`), без захардкоженных значений
+- Дизайн-референс лежит в `design/` (основной файл: `Kanban Sync Prototype v2.dc.html`). Папку не меняем
+- Панель «Симуляция прототипа» из дизайна не часть продукта, её не переносим
 
 ## Этапы
 

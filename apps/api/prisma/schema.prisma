@@ -24,7 +24,26 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  memberships BoardMember[]
+  memberships   BoardMember[]
+  refreshTokens RefreshToken[]
+}
+
+/// Refresh-токены: храним только SHA-256 хеш. При ротации старый токен отзывается,
+/// новый получает тот же familyId; повторное использование отозванного токена
+/// отзывает всю цепочку (семью).
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  familyId  String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
 }
 
 model Board {

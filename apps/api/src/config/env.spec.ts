@@ -4,6 +4,7 @@ import { validateEnv } from './env.js';
 const valid = {
   DATABASE_URL: 'postgresql://kanban:kanban@localhost:5432/kanban',
   REDIS_URL: 'redis://localhost:6379',
+  JWT_SECRET: 'x'.repeat(32),
 };
 
 describe('validateEnv', () => {
@@ -13,7 +14,20 @@ describe('validateEnv', () => {
       NODE_ENV: 'development',
       HOST: '127.0.0.1',
       PORT: 3000,
+      TRUST_PROXY: false,
+      REFRESH_TOKEN_TTL_DAYS: 30,
+      AUTH_RATE_LIMIT_MAX: 10,
     });
+  });
+
+  it('разбирает TRUST_PROXY из строки и падает на мусоре', () => {
+    expect(validateEnv({ ...valid, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
+    expect(validateEnv({ ...valid, TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false);
+    expect(() => validateEnv({ ...valid, TRUST_PROXY: 'maybe' })).toThrow(/TRUST_PROXY/);
+  });
+
+  it('падает на слишком коротком JWT_SECRET', () => {
+    expect(() => validateEnv({ ...valid, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
   });
 
   it('принимает HOST из окружения', () => {

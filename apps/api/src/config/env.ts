@@ -6,8 +6,15 @@ export const envSchema = z.object({
   // 127.0.0.1 — только локально; в контейнере / на хостинге задаём 0.0.0.0
   HOST: z.string().trim().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  // true — доверять X-Forwarded-For от прокси (request.ip = реальный IP клиента)
+  TRUST_PROXY: z.stringbool().default(false),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  // Секрет подписи access-токенов (HS256): не короче 32 символов
+  JWT_SECRET: z.string().min(32),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  // Сколько попыток login / register разрешено с одного IP за минуту
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
 });
 
 export type Env = z.infer<typeof envSchema>;
