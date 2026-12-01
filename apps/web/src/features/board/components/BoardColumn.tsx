@@ -1,30 +1,104 @@
-import type { Column, User } from '../types';
+import { useState } from 'react';
+import type { ColumnWithCards } from '../../../api/types';
+import { Button } from '../../../components/Button';
+import { ConfirmDelete } from '../../../components/ConfirmDelete';
+import { FormError } from '../../../components/FormError';
+import { TitleForm } from '../../../components/TitleForm';
+import { boardErrorMessage } from '../error-message';
+import { useDeleteColumn, useRenameColumn } from '../queries';
+import { AddCard } from './AddCard';
 import { CardTile } from './CardTile';
 
 interface BoardColumnProps {
-  column: Column;
-  users: Record<string, User>;
+  boardId: string;
+  column: ColumnWithCards;
+  canEdit: boolean;
 }
 
-export function BoardColumn({ column, users }: BoardColumnProps) {
+function cardsQuestion(count: number): string {
+  if (count === 0) return 'Удалить пустую колонку?';
+  return `Удалить колонку вместе с карточками (${count})? Это действие нельзя отменить.`;
+}
+
+export function BoardColumn({ boardId, column, canEdit }: BoardColumnProps) {
   const headingId = `column-${column.id}`;
+  const [renaming, setRenaming] = useState(false);
+  const rename = useRenameColumn(boardId);
+  const remove = useDeleteColumn(boardId);
+
+  const closeEditor = () => {
+    rename.reset();
+    setRenaming(false);
+  };
+
+  const onRename = (title: string) => {
+    if (title === column.title) return closeEditor();
+    rename.mutate({ columnId: column.id, title }, { onSuccess: closeEditor });
+  };
 
   return (
     <section
       aria-labelledby={headingId}
-      className="w-[300px] flex-none self-stretch border-r border-white/6 px-5"
+      className="w-[300px] flex-none self-stretch border-r border-divider px-5"
     >
-      <div className="flex items-baseline gap-2.5 border-b border-accent-300 pb-3">
-        <h2 id={headingId} className="font-heading text-[17px] font-extrabold">
-          {column.title}
-        </h2>
-        <span className="text-[13px] text-neutral-700">{column.cards.length}</span>
+      <div className="flex flex-col gap-2 border-b border-accent-300 pb-3">
+        {renaming ? (
+          <>
+            {/* Заголовок остаётся для доступного имени колонки, но визуально его заменяет форма */}
+            <h2 id={headingId} className="sr-only">
+              {column.title}
+            </h2>
+            <TitleForm
+              label="Название колонки"
+              submitLabel="Сохранить"
+              defaultValue={column.title}
+              pending={rename.isPending}
+              error={rename.isError ? boardErrorMessage(rename.error) : null}
+              onSubmit={onRename}
+              onCancel={closeEditor}
+            />
+          </>
+        ) : (
+          <div className="flex items-baseline gap-2.5">
+            <h2
+              id={headingId}
+              className="min-w-0 font-heading text-[17px] font-extrabold break-words"
+            >
+              {column.title}
+            </h2>
+            <span className="text-[13px] text-neutral-700">{column.cards.length}</span>
+          </div>
+        )}
+
+        {canEdit && !renaming && (
+          <div className="-mx-1 flex flex-wrap items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Переименовать колонку «${column.title}»`}
+              onClick={() => setRenaming(true)}
+            >
+              Переименовать
+            </Button>
+            <ConfirmDelete
+              label={`Удалить колонку «${column.title}»`}
+              question={cardsQuestion(column.cards.length)}
+              pending={remove.isPending}
+              onConfirm={() => remove.mutate(column.id)}
+            />
+          </div>
+        )}
+        {remove.isError && <FormError message={boardErrorMessage(remove.error)} />}
       </div>
 
       <div className="flex min-h-80 flex-col gap-3 pt-4 pb-12">
         {column.cards.map((card) => (
-          <CardTile key={card.id} card={card} users={users} />
+          <CardTile key={card.id} boardId={boardId} card={card} canEdit={canEdit} />
         ))}
+        {column.cards.length === 0 && !canEdit && (
+          <p className="text-[13px] text-neutral-600">Карточек нет</p>
+        )}
+        {canEdit && <AddCard boardId={boardId} columnId={column.id} columnTitle={column.title} />}
       </div>
     </section>
   );

@@ -7,7 +7,7 @@ import { redirectTarget } from '../auth/RequireAuth';
 import { Button } from '../components/Button';
 import { TextField } from '../components/TextField';
 import { AuthLayout } from '../features/auth/AuthLayout';
-import { FormError } from '../features/auth/FormError';
+import { FormError } from '../components/FormError';
 
 const field = (data: FormData, name: string) => String(data.get(name) ?? '');
 

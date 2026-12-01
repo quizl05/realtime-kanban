@@ -1,7 +1,10 @@
 import { Avatar } from '../../../components/Avatar';
-import type { Board } from '../types';
+import type { Presence, User } from '../types';
 
-type PresenceStackProps = Pick<Board, 'presence' | 'users'>;
+interface PresenceStackProps {
+  presence: Presence[];
+  users: Record<string, User>;
+}
 
 export function PresenceStack({ presence, users }: PresenceStackProps) {
   return (

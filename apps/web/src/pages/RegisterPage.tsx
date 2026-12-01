@@ -7,7 +7,7 @@ import { redirectTarget } from '../auth/RequireAuth';
 import { Button } from '../components/Button';
 import { TextField } from '../components/TextField';
 import { AuthLayout } from '../features/auth/AuthLayout';
-import { FormError } from '../features/auth/FormError';
+import { FormError } from '../components/FormError';
 
 // Те же границы, что в Zod-схеме API (apps/api/src/modules/auth/auth.schemas.ts)
 const PASSWORD_MIN = 8;

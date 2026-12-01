@@ -30,3 +30,44 @@ export interface ErrorResponse {
   path: string;
   timestamp: string;
 }
+
+// — Доски, колонки, карточки (apps/api/src/modules/boards/boards.schemas.ts) —
+
+/** Роль текущего пользователя на доске, приходит в каждом ответе с доской */
+export type BoardRole = 'owner' | 'editor' | 'viewer';
+
+/** Элемент списка GET /boards и ответ POST /boards */
+export interface BoardSummary {
+  id: string;
+  title: string;
+  role: BoardRole;
+}
+
+export interface Card {
+  id: string;
+  columnId: string;
+  title: string;
+  /** Ключ fractional indexing; сервер уже отдаёт карточки по порядку */
+  position: string;
+}
+
+export interface Column {
+  id: string;
+  boardId: string;
+  title: string;
+  position: string;
+}
+
+export interface ColumnWithCards extends Column {
+  cards: Card[];
+}
+
+/** Ответ GET /boards/:boardId: колонки и карточки уже отсортированы по position */
+export interface BoardDetail extends BoardSummary {
+  columns: ColumnWithCards[];
+}
+
+/** Тело создания и переименования доски, колонки и карточки */
+export interface TitleInput {
+  title: string;
+}

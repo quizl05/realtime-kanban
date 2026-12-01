@@ -1,59 +1,135 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { BoardRole } from '../api/types';
 import { createFakeFetch, json, session } from '../test/fake-api';
+import { boardDetail, ids } from '../test/fake-boards';
 import { renderApp } from '../test/render-app';
 
-/** Доска доступна только с сессией: refresh отвечает успехом */
-function renderAt(path: string) {
-  const api = createFakeFetch(({ path: apiPath }) =>
-    apiPath === '/auth/refresh' ? json(200, session('token')) : json(404, {}),
-  );
-  return renderApp(path, api.fetch).router;
+const BOARD_PATH = `/boards/${ids.board}`;
+
+function renderBoard(role: BoardRole = 'owner') {
+  const api = createFakeFetch(({ method, path, body }) => {
+    if (path === '/auth/refresh') return json(200, session('token'));
+    if (method === 'GET' && path === BOARD_PATH) return json(200, boardDetail(role));
+    const { title } = (body ?? {}) as { title?: string };
+    if (method === 'POST' && path === `${BOARD_PATH}/columns`)
+      return json(201, {
+        id: '66666666-6666-4666-8666-666666666666',
+        boardId: ids.board,
+        title,
+        position: 'a2',
+      });
+    if (method === 'POST' && path === `${BOARD_PATH}/columns/${ids.doing}/cards`)
+      return json(201, {
+        id: '77777777-7777-4777-8777-777777777777',
+        columnId: ids.doing,
+        title,
+        position: 'a0',
+      });
+    const cardId = boardDetail().columns[0]?.cards[0]?.id ?? '';
+    if (method === 'PATCH' && path === `${BOARD_PATH}/cards/${cardId}`)
+      return json(200, { id: cardId, columnId: ids.todo, title, position: 'a0' });
+    if (method === 'DELETE') return new Response(null, { status: 204 });
+    return json(404, { message: 'Board not found' });
+  });
+  return { api, ...renderApp(BOARD_PATH, api.fetch) };
 }
 
+const column = (name: string) => screen.getByRole('region', { name });
+
 describe('экран доски', () => {
-  it('рисует четыре колонки со счётчиками карточек', async () => {
-    renderAt('/boards/realtime-kanban');
+  it('рисует колонки и карточки из API в полученном порядке', async () => {
+    renderBoard();
 
     const columns = await screen.findAllByRole('region');
     expect(columns.map((c) => within(c).getByRole('heading', { level: 2 }).textContent)).toEqual([
       'Бэклог',
       'В работе',
-      'Ревью',
-      'Готово',
+      'Новая колонка',
     ]);
-
-    const progress = screen.getByRole('region', { name: 'В работе' });
-    expect(within(progress).getAllByRole('article')).toHaveLength(3);
-    expect(within(progress).getByText('3')).toBeInTheDocument();
-  });
-
-  it('показывает карточку с исполнителем и пометкой о новых правках', async () => {
-    renderAt('/boards/realtime-kanban');
-
-    const card = await screen.findByRole('article', {
-      name: 'RK-7: Очередь синхронизации в IndexedDB',
-    });
-    expect(within(card).getByText('Фронтенд')).toBeInTheDocument();
-    expect(within(card).getByTitle('Вы')).toHaveTextContent('ВЫ');
-    expect(within(card).getByText('Новое в описании · Марат')).toBeInTheDocument();
-  });
-
-  it('показывает шапку: подпись доски, присутствие и статус синхронизации', async () => {
-    renderAt('/boards/realtime-kanban');
-
-    expect(await screen.findByText('Портфолио · realtime-kanban')).toBeInTheDocument();
+    const backlog = column('Бэклог');
     expect(
-      within(screen.getByRole('list', { name: 'Сейчас на доске' })).getAllByRole('listitem'),
-    ).toHaveLength(4);
-    expect(screen.getByRole('status')).toHaveTextContent('Синхронизировано · v.148');
-    expect(screen.getByRole('button', { name: 'Доска' })).toHaveAttribute('aria-pressed', 'true');
+      within(backlog)
+        .getAllByRole('article')
+        .map((card) => card.textContent),
+    ).toEqual([expect.stringContaining('Авторизация'), expect.stringContaining('CRUD досок')]);
+    expect(within(backlog).getByText('2')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Где вы' })).toHaveTextContent(
+      'Мои доски · Портфолио',
+    );
   });
 
-  it('перенаправляет с корня на демо-доску', async () => {
-    const router = renderAt('/');
+  it('если доски нет, говорит об этом и ведёт к списку', async () => {
+    const api = createFakeFetch(({ path }) =>
+      path === '/auth/refresh'
+        ? json(200, session('token'))
+        : json(404, { message: 'Board not found' }),
+    );
+    renderApp(`/boards/${ids.todo}`, api.fetch);
 
+    expect(await screen.findByRole('heading', { name: 'Доска не найдена' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'К списку досок' })).toHaveAttribute('href', '/boards');
+    // 404 не повторяется
+    expect(api.count('GET', `/boards/${ids.todo}`)).toBe(1);
+  });
+
+  it('viewer видит доску только для чтения', async () => {
+    renderBoard('viewer');
+
+    await screen.findByRole('article', { name: 'Авторизация' });
+    expect(screen.getByText('Только просмотр')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Новая колонка' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    for (const name of [/Добавить/, /Изменить/, /Переименовать/, /Удалить/]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('editor добавляет колонку и карточку, кэш обновляется без перезагрузки доски', async () => {
+    const { api } = renderBoard('editor');
     await screen.findByRole('region', { name: 'Бэклог' });
-    expect(router.state.location.pathname).toBe('/boards/realtime-kanban');
+
+    fireEvent.change(screen.getByLabelText('Название колонки'), { target: { value: 'Готово' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить колонку' }));
+    expect(await screen.findByRole('region', { name: 'Готово' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Название колонки')).toHaveValue('');
+
+    const doing = column('В работе');
+    fireEvent.click(
+      within(doing).getByRole('button', { name: 'Добавить карточку в колонку «В работе»' }),
+    );
+    fireEvent.change(within(doing).getByLabelText('Название новой карточки'), {
+      target: { value: 'Тесты' },
+    });
+    fireEvent.click(within(doing).getByRole('button', { name: 'Добавить' }));
+
+    expect(await within(doing).findByRole('article', { name: 'Тесты' })).toBeInTheDocument();
+    expect(
+      api.requests
+        .filter((r) => r.method === 'POST' && r.path.startsWith('/boards'))
+        .map((r) => r.body),
+    ).toEqual([{ title: 'Готово' }, { title: 'Тесты' }]);
+    expect(api.count('GET', BOARD_PATH)).toBe(1);
+  });
+
+  it('переименовывает карточку и удаляет её только после подтверждения', async () => {
+    const { api } = renderBoard();
+    await screen.findByRole('article', { name: 'Авторизация' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить карточку «Авторизация»' }));
+    fireEvent.change(screen.getByLabelText('Название карточки'), { target: { value: 'Вход' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    const card = await screen.findByRole('article', { name: 'Вход' });
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Удалить карточку «Вход»' }));
+    expect(
+      api.count('DELETE', `${BOARD_PATH}/cards/${boardDetail().columns[0]?.cards[0]?.id}`),
+    ).toBe(0);
+    fireEvent.click(within(card).getByRole('button', { name: 'Да, удалить' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('article', { name: 'Вход' })).not.toBeInTheDocument(),
+    );
+    expect(within(column('Бэклог')).getAllByRole('article')).toHaveLength(1);
   });
 });

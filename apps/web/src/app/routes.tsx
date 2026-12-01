@@ -1,7 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { RequireAuth } from '../auth/RequireAuth';
-import { demoBoard } from '../features/board/demo-board';
 import { BoardPage } from '../pages/BoardPage';
+import { BoardsPage } from '../pages/BoardsPage';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
 
@@ -12,7 +12,8 @@ export const routes: RouteObject[] = [
     // Всё остальное только для вошедших: без сессии RequireAuth ведёт на /login
     element: <RequireAuth />,
     children: [
-      { path: '/', element: <Navigate to={`/boards/${demoBoard.id}`} replace /> },
+      { path: '/', element: <Navigate to="/boards" replace /> },
+      { path: '/boards', element: <BoardsPage /> },
       { path: '/boards/:boardId', element: <BoardPage /> },
     ],
   },

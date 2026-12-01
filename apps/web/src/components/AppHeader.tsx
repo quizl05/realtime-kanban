@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
 interface AppHeaderProps {
-  /** Подпись рядом с логотипом, например «Портфолио · realtime-kanban» */
-  subtitle: string;
+  /** Подпись рядом с логотипом: раздел или путь к доске */
+  subtitle: ReactNode;
   /** Элементы слева (после подписи) */
   start?: ReactNode;
   /** Элементы справа */
@@ -19,7 +19,9 @@ export function AppHeader({ subtitle, start, end }: AppHeaderProps) {
         />
         <span className="font-heading text-lg font-extrabold">Realtime Kanban</span>
       </div>
-      <div className="text-sm text-neutral-700">{subtitle}</div>
+      <nav aria-label="Где вы" className="text-sm text-neutral-700">
+        {subtitle}
+      </nav>
       {start}
       <div className="flex-1" />
       {end}

@@ -1,3 +1,6 @@
+// Типы интерфейса, которых пока нет в API: участники и присутствие (Этап 2),
+// статус синхронизации (Этап 4). Данные доски описаны в api/types.ts.
+
 export interface User {
   id: string;
   name: string;
@@ -7,30 +10,9 @@ export interface User {
   color: string;
 }
 
-export interface Card {
-  id: string;
-  title: string;
-  label: string;
-  assigneeId: string;
-  /** Кто из коллег дописал описание, а вы ещё не видели */
-  freshBy: string[];
-}
-
-export interface Column {
-  id: string;
-  title: string;
-  cards: Card[];
-}
-
-export interface Board {
-  id: string;
-  title: string;
-  workspace: string;
-  version: number;
-  columns: Column[];
-  users: Record<string, User>;
-  /** Пользователи, которые сейчас на доске, вместе с их занятием */
-  presence: { userId: string; activity: string }[];
+export interface Presence {
+  userId: string;
+  activity: string;
 }
 
 export type SyncState =

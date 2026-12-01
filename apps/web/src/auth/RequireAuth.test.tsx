@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createFakeFetch, json, session, testUser } from '../test/fake-api';
 import { renderApp } from '../test/render-app';
 
-const BOARD_PATH = '/boards/realtime-kanban';
+const BOARDS_PATH = '/boards';
 
 function fillAndSubmit(fields: Record<string, string>, button: string) {
   for (const [label, value] of Object.entries(fields)) {
@@ -15,7 +15,7 @@ function fillAndSubmit(fields: Record<string, string>, button: string) {
 describe('защищённые маршруты', () => {
   it('без сессии ведут на страницу входа', async () => {
     const api = createFakeFetch(() => json(401, {}));
-    const { router } = renderApp(BOARD_PATH, api.fetch);
+    const { router } = renderApp(BOARDS_PATH, api.fetch);
 
     expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
@@ -30,39 +30,40 @@ describe('защищённые маршруты', () => {
           ? json(200, session('token-1'))
           : json(401, { message: 'Invalid email or password' });
       }
+      if (path === '/boards') return json(200, []);
       return json(401, {});
     });
-    const { router, client } = renderApp(BOARD_PATH, api.fetch);
+    const { router, client } = renderApp(BOARDS_PATH, api.fetch);
     await screen.findByRole('heading', { name: 'Вход' });
 
     fillAndSubmit({ Email: testUser.email, Пароль: 'wrong password' }, 'Войти');
     expect(await screen.findByRole('alert')).toHaveTextContent('Неверный email или пароль.');
 
     fillAndSubmit({ Email: testUser.email, Пароль: 'correct horse' }, 'Войти');
-    expect(await screen.findByRole('region', { name: 'Бэклог' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(BOARD_PATH);
+    expect(await screen.findByRole('heading', { name: 'Доски' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(BOARDS_PATH);
     expect(screen.getByText(testUser.name)).toBeInTheDocument();
     expect(client.getAccessToken()).toBe('token-1');
   });
 
   it('восстанавливают сессию через /auth/refresh и пускают сразу', async () => {
     const api = createFakeFetch(({ path }) =>
-      path === '/auth/refresh' ? json(200, session('restored')) : json(404, {}),
+      path === '/auth/refresh' ? json(200, session('restored')) : json(200, []),
     );
-    const { router } = renderApp(BOARD_PATH, api.fetch);
+    const { router } = renderApp(BOARDS_PATH, api.fetch);
 
-    expect(await screen.findByRole('region', { name: 'Бэклог' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(BOARD_PATH);
+    expect(await screen.findByRole('heading', { name: 'Доски' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(BOARDS_PATH);
   });
 
   it('выход вызывает /auth/logout и ведёт на страницу входа', async () => {
     const api = createFakeFetch(({ path }) => {
       if (path === '/auth/refresh') return json(200, session('restored'));
       if (path === '/auth/logout') return new Response(null, { status: 204 });
-      return json(404, {});
+      return json(200, []);
     });
-    const { router, client } = renderApp(BOARD_PATH, api.fetch);
-    await screen.findByRole('region', { name: 'Бэклог' });
+    const { router, client } = renderApp(BOARDS_PATH, api.fetch);
+    await screen.findByRole('heading', { name: 'Доски' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
 
@@ -72,10 +73,12 @@ describe('защищённые маршруты', () => {
     expect(client.getAccessToken()).toBeNull();
   });
 
-  it('регистрация входит в аккаунт и открывает доску', async () => {
-    const api = createFakeFetch(({ path }) =>
-      path === '/auth/register' ? json(201, session('fresh')) : json(401, {}),
-    );
+  it('регистрация входит в аккаунт и открывает список досок', async () => {
+    const api = createFakeFetch(({ path }) => {
+      if (path === '/auth/register') return json(201, session('fresh'));
+      if (path === '/boards') return json(200, []);
+      return json(401, {});
+    });
     const { router } = renderApp('/register', api.fetch);
     await screen.findByRole('heading', { name: 'Регистрация' });
 
@@ -84,7 +87,7 @@ describe('защищённые маршруты', () => {
       'Зарегистрироваться',
     );
 
-    await waitFor(() => expect(router.state.location.pathname).toBe(BOARD_PATH));
+    await waitFor(() => expect(router.state.location.pathname).toBe(BOARDS_PATH));
     expect(api.requests.find((r) => r.path === '/auth/register')?.body).toEqual({
       name: testUser.name,
       email: testUser.email,

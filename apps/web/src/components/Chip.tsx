@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 const tones = {
-  neutral: 'bg-white/6 text-neutral-800',
+  neutral: 'bg-neutral-200 text-neutral-800',
   accent: 'border border-accent/25 bg-accent-100 text-accent-800',
 } as const;
 
