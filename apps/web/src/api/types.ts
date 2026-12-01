@@ -71,3 +71,20 @@ export interface BoardDetail extends BoardSummary {
 export interface TitleInput {
   title: string;
 }
+
+// — Участники доски (apps/api/src/modules/boards/members.schemas.ts) —
+
+export interface Member {
+  id: string;
+  name: string;
+  email: string;
+  role: BoardRole;
+}
+
+/** Добавить можно только editor или viewer; owner назначается сменой роли */
+export type AssignableRole = Exclude<BoardRole, 'owner'>;
+
+export interface AddMemberInput {
+  email: string;
+  role: AssignableRole;
+}

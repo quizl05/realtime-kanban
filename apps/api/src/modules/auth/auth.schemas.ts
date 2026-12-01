@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
+/** Email без пробелов по краям и в нижнем регистре: так он хранится в User.email */
+export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;

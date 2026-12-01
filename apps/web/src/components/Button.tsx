@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 
 const variants = {
   // Градиент мятный → голубой, как активные переключатели в дизайне
@@ -19,6 +19,8 @@ const sizes = {
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: keyof typeof variants;
   size?: keyof typeof sizes;
+  // В React 19 ref — обычный проп, он уходит в <button> вместе с остальными
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({

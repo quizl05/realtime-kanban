@@ -22,6 +22,7 @@ import {
   moveCardBody,
   titleBody,
 } from './boards.schemas.js';
+import membersRoutes from './members.routes.js';
 import { positionAfter, positionBetween } from './positions.js';
 
 const cardSelect = { id: true, columnId: true, title: true, position: true } as const;
@@ -49,6 +50,8 @@ function roleOf(request: FastifyRequest): BoardRole {
 const boardsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.decorateRequest('boardRole', null);
   app.addHook('onRequest', app.authenticate);
+  // Маршруты участников живут в дочернем плагине и наследуют этот onRequest-хук
+  await app.register(membersRoutes);
 
   const canRead = requireBoardRole(READ_ROLES);
   const canWrite = requireBoardRole(WRITE_ROLES);

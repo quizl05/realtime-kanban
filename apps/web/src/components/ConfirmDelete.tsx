@@ -8,16 +8,38 @@ interface ConfirmDeleteProps {
   question: string;
   pending: boolean;
   onConfirm: () => void;
+  /** Текст кнопки до подтверждения */
+  triggerText?: string;
+  /** Текст кнопки подтверждения */
+  confirmText?: string;
+  /** Вид кнопки до подтверждения */
+  triggerVariant?: 'ghost' | 'secondary';
+  disabled?: boolean;
 }
 
 /** Кнопка «Удалить», которая сначала спрашивает подтверждение прямо на месте */
-export function ConfirmDelete({ label, question, pending, onConfirm }: ConfirmDeleteProps) {
+export function ConfirmDelete({
+  label,
+  question,
+  pending,
+  onConfirm,
+  triggerText = 'Удалить',
+  confirmText = 'Да, удалить',
+  triggerVariant = 'ghost',
+  disabled = false,
+}: ConfirmDeleteProps) {
   const [asking, setAsking] = useState(false);
 
   if (!asking) {
     return (
-      <Button variant="ghost" size="sm" aria-label={label} onClick={() => setAsking(true)}>
-        Удалить
+      <Button
+        variant={triggerVariant}
+        size="sm"
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => setAsking(true)}
+      >
+        {triggerText}
       </Button>
     );
   }
@@ -31,7 +53,7 @@ export function ConfirmDelete({ label, question, pending, onConfirm }: ConfirmDe
       <p className="text-[13px] text-danger-soft">{question}</p>
       <div className="flex gap-2">
         <Button variant="danger" size="sm" onClick={onConfirm} disabled={pending}>
-          {pending ? 'Удаляем…' : 'Да, удалить'}
+          {pending ? 'Подождите…' : confirmText}
         </Button>
         <Button
           variant="ghost"

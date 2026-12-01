@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
@@ -5,6 +6,7 @@ import { Chip } from '../components/Chip';
 import { LoadingState, MessageState } from '../components/PageState';
 import { UserMenu } from '../features/auth/UserMenu';
 import { BoardCanvas } from '../features/board/components/BoardCanvas';
+import { MembersDialog } from '../features/board/components/MembersDialog';
 import { ViewSwitch } from '../features/board/components/ViewSwitch';
 import { boardErrorMessage, isNotFound } from '../features/board/error-message';
 import { canEditBoard, roleLabels } from '../features/board/permissions';
@@ -27,6 +29,8 @@ export function BoardPage() {
   const { boardId = '' } = useParams();
   const query = useBoard(boardId);
   const board = query.data;
+  const [membersOpen, setMembersOpen] = useState(false);
+  const membersButton = useRef<HTMLButtonElement>(null);
 
   let content;
   if (board) {
@@ -78,9 +82,31 @@ export function BoardPage() {
             </>
           )
         }
-        end={<UserMenu />}
+        end={
+          <>
+            {board && (
+              <Button
+                ref={membersButton}
+                variant="secondary"
+                aria-haspopup="dialog"
+                onClick={() => setMembersOpen(true)}
+              >
+                Участники
+              </Button>
+            )}
+            <UserMenu />
+          </>
+        }
       />
       {content}
+      {board && membersOpen && (
+        <MembersDialog
+          boardId={board.id}
+          role={board.role}
+          onClose={() => setMembersOpen(false)}
+          returnFocusRef={membersButton}
+        />
+      )}
     </div>
   );
 }

@@ -38,3 +38,34 @@ export function moveErrorMessage(error: unknown): string {
       return 'Не удалось перенести карточку, она вернулась на место. Попробуйте ещё раз.';
   }
 }
+
+/** Ошибка добавления участника */
+export function addMemberErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.status) {
+      case 400:
+        return 'Проверьте email: похоже, в нём ошибка.';
+      case 404:
+        return 'Пользователь с таким email не найден. Попросите его сначала зарегистрироваться.';
+      case 409:
+        return 'Этот пользователь уже участник доски.';
+    }
+  }
+  return memberErrorMessage(error);
+}
+
+/** Ошибка смены роли, удаления участника или выхода из доски */
+export function memberErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError))
+    return 'Сервер недоступен. Проверьте подключение и попробуйте ещё раз.';
+  switch (error.status) {
+    case 403:
+      return 'Управлять участниками может только владелец доски.';
+    case 404:
+      return 'Этого участника уже нет на доске. Обновите список.';
+    case 409:
+      return 'Единственный владелец не может сменить роль или покинуть доску. Сначала назначьте владельцем другого участника.';
+    default:
+      return 'Что-то пошло не так. Попробуйте ещё раз.';
+  }
+}

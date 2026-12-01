@@ -1,5 +1,14 @@
 import type { ApiClient } from './client';
-import type { BoardDetail, BoardSummary, Card, Column, TitleInput } from './types';
+import type {
+  AddMemberInput,
+  BoardDetail,
+  BoardRole,
+  BoardSummary,
+  Card,
+  Column,
+  Member,
+  TitleInput,
+} from './types';
 
 const seg = encodeURIComponent;
 
@@ -101,5 +110,44 @@ export function moveCard(
   return client.request<Card>(`/boards/${seg(boardId)}/cards/${seg(cardId)}/move`, {
     method: 'POST',
     body: input,
+  });
+}
+
+export function listMembers(
+  client: ApiClient,
+  boardId: string,
+  signal?: AbortSignal,
+): Promise<Member[]> {
+  return client.request<Member[]>(`/boards/${seg(boardId)}/members`, signal ? { signal } : {});
+}
+
+export function addMember(
+  client: ApiClient,
+  boardId: string,
+  input: AddMemberInput,
+): Promise<Member> {
+  return client.request<Member>(`/boards/${seg(boardId)}/members`, { method: 'POST', body: input });
+}
+
+export function updateMemberRole(
+  client: ApiClient,
+  boardId: string,
+  userId: string,
+  role: BoardRole,
+): Promise<Member> {
+  return client.request<Member>(`/boards/${seg(boardId)}/members/${seg(userId)}`, {
+    method: 'PATCH',
+    body: { role },
+  });
+}
+
+/** Удалить участника; со своим id — выйти из доски */
+export async function removeMember(
+  client: ApiClient,
+  boardId: string,
+  userId: string,
+): Promise<void> {
+  await client.request<null>(`/boards/${seg(boardId)}/members/${seg(userId)}`, {
+    method: 'DELETE',
   });
 }
