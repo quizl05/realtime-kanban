@@ -85,3 +85,21 @@ export async function deleteCard(
     method: 'DELETE',
   });
 }
+
+export interface MoveCardInput {
+  columnId: string;
+  afterCardId: string | null;
+  beforeCardId: string | null;
+}
+
+export function moveCard(
+  client: ApiClient,
+  boardId: string,
+  cardId: string,
+  input: MoveCardInput,
+): Promise<Card> {
+  return client.request<Card>(`/boards/${seg(boardId)}/cards/${seg(cardId)}/move`, {
+    method: 'POST',
+    body: input,
+  });
+}

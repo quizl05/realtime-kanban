@@ -1,8 +1,10 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import * as boardsApi from '../../api/boards';
 import { ApiError } from '../../api/client';
-import type { BoardDetail, BoardSummary, ColumnWithCards } from '../../api/types';
+import type { BoardDetail, BoardSummary, Card, ColumnWithCards } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
+import { applyCardMove, type CardMove } from './move-card';
 
 export const boardKeys = {
   all: ['boards'] as const,
@@ -123,6 +125,80 @@ export function useRenameCard(boardId: string) {
           cards: column.cards.map((card) => (card.id === renamed.id ? renamed : card)),
         })),
       ),
+  });
+}
+
+const moveCardKey = (boardId: string) => [...boardKeys.detail(boardId), 'move-card'] as const;
+
+interface MoveContext {
+  snapshot: BoardDetail | undefined;
+}
+
+interface UseMoveCardOptions {
+  /** Вызывается на каждую неудачную попытку, даже если следом уже ушёл новый перенос */
+  onMoveError?: (error: Error) => void;
+}
+
+/**
+ * Перенос карточки с оптимистичным обновлением.
+ *
+ * Все переносы на доске идут через одну очередь (scope): следующий запрос уходит только
+ * после ответа на предыдущий, поэтому быстрые переносы не перегоняют друг друга, а соседи
+ * для каждого запроса совпадают с тем, что к его моменту уже записано на сервере.
+ * onMutate при этом срабатывает сразу, и карточка переезжает в кэше без ожидания очереди.
+ */
+export function useMoveCard(boardId: string, { onMoveError }: UseMoveCardOptions = {}) {
+  const { client } = useAuth();
+  const queryClient = useQueryClient();
+  const key = boardKeys.detail(boardId);
+  const reloadAfterQueue = useRef(false);
+
+  /** Сколько переносов на доске ещё ждут ответа (включая текущий) */
+  const pendingMoves = (cardId?: string) =>
+    queryClient
+      .getMutationCache()
+      .findAll({ mutationKey: moveCardKey(boardId), status: 'pending' })
+      .filter((m) => !cardId || (m.state.variables as CardMove | undefined)?.cardId === cardId)
+      .length;
+
+  return useMutation<Card, Error, CardMove, MoveContext>({
+    mutationKey: moveCardKey(boardId),
+    scope: { id: `move-card:${boardId}` },
+    mutationFn: ({ cardId, ...body }) => boardsApi.moveCard(client, boardId, cardId, body),
+    onMutate: async (move) => {
+      // Иначе ответ уже идущей загрузки доски перезапишет оптимистичное состояние
+      await queryClient.cancelQueries({ queryKey: key });
+      const snapshot = queryClient.getQueryData<BoardDetail>(key);
+      updateColumns(queryClient, boardId, (columns) => applyCardMove(columns, move));
+      return { snapshot };
+    },
+    onSuccess: (card) => {
+      // Если эту карточку уже перенесли ещё раз, позицию подставит ответ на тот перенос
+      if (pendingMoves(card.id) > 1) return;
+      updateColumns(queryClient, boardId, (columns) =>
+        columns.map((column) => ({
+          ...column,
+          cards: column.cards.map((c) => (c.id === card.id ? card : c)),
+        })),
+      );
+    },
+    onError: (error, _move, context) => {
+      onMoveError?.(error);
+      const othersPending = pendingMoves() > 1;
+      // Снимок верен, только пока после этого переноса не было других: иначе он затёр бы их
+      if (context && !othersPending) queryClient.setQueryData(key, context.snapshot);
+      // 409: соседи на сервере изменились, 404: карточку или колонку уже удалили.
+      // Если в очереди есть ещё переносы, кэш после отката тоже нельзя считать верным.
+      const stale = error instanceof ApiError && (error.status === 409 || error.status === 404);
+      if (stale || othersPending) reloadAfterQueue.current = true;
+    },
+    onSettled: () => {
+      // Перезагружаем доску только после ответа на последний перенос в очереди: иначе ответ
+      // сервера придёт раньше, чем применятся оставшиеся переносы, и итог разойдётся с ним
+      if (!reloadAfterQueue.current || pendingMoves() > 1) return;
+      reloadAfterQueue.current = false;
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 }
 

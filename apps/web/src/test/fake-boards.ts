@@ -42,4 +42,10 @@ export function boardDetail(role: BoardRole = 'owner'): BoardDetail {
   };
 }
 
-export const ids = { board: BOARD_ID, todo: TODO, doing: DOING };
+export const ids = {
+  board: BOARD_ID,
+  todo: TODO,
+  doing: DOING,
+  auth: '44444444-4444-4444-8444-444444444441',
+  crud: '44444444-4444-4444-8444-444444444442',
+};

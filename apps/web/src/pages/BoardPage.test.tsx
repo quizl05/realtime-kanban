@@ -85,6 +85,48 @@ describe('экран доски', () => {
     }
   });
 
+  it('viewer не может перетаскивать карточки: ни мышью, ни клавиатурой', async () => {
+    const { api } = renderBoard('viewer');
+
+    const card = await screen.findByRole('article', { name: 'Авторизация' });
+    expect(card).not.toHaveAttribute('tabindex');
+    expect(card).not.toHaveAttribute('aria-roledescription');
+    expect(card.className).not.toContain('cursor-grab');
+
+    fireEvent.keyDown(card, { code: 'Space', key: ' ' });
+    fireEvent.mouseDown(card, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.mouseMove(document, { clientX: 10, clientY: 80 });
+    fireEvent.mouseUp(document);
+
+    expect(screen.queryByText(/взята/)).not.toBeInTheDocument();
+    expect(api.requests.some((r) => r.path.endsWith('/move'))).toBe(false);
+  });
+
+  it('editor берёт карточку с клавиатуры, а клавиши на кнопках внутри её не запускают перенос', async () => {
+    renderBoard('editor');
+
+    const card = await screen.findByRole('article', { name: 'Авторизация' });
+    expect(card).toHaveAttribute('tabindex', '0');
+    expect(card).toHaveAttribute('aria-roledescription', 'перетаскиваемая карточка');
+    expect(card.className).toContain('cursor-grab');
+
+    fireEvent.keyDown(within(card).getByRole('button', { name: /Изменить/ }), {
+      code: 'Space',
+      key: ' ',
+    });
+    expect(screen.queryByText(/взята/)).not.toBeInTheDocument();
+
+    fireEvent.keyDown(card, { code: 'Space', key: ' ' });
+    expect(
+      await screen.findByText(/Карточка «Авторизация» взята, колонка «Бэклог», позиция 1 из 2/),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(card, { code: 'Escape', key: 'Escape' });
+    expect(
+      await screen.findByText('Перенос отменён, карточка вернулась на место.'),
+    ).toBeInTheDocument();
+  });
+
   it('editor добавляет колонку и карточку, кэш обновляется без перезагрузки доски', async () => {
     const { api } = renderBoard('editor');
     await screen.findByRole('region', { name: 'Бэклог' });

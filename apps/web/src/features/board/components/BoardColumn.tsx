@@ -1,3 +1,5 @@
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useState } from 'react';
 import type { ColumnWithCards } from '../../../api/types';
 import { Button } from '../../../components/Button';
@@ -25,6 +27,9 @@ export function BoardColumn({ boardId, column, canEdit }: BoardColumnProps) {
   const [renaming, setRenaming] = useState(false);
   const rename = useRenameColumn(boardId);
   const remove = useDeleteColumn(boardId);
+  // Колонка тоже цель переноса: так карточку можно бросить в пустую колонку или под последнюю
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: column.id, disabled: !canEdit });
+  const cardIds = column.cards.map((card) => card.id);
 
   const closeEditor = () => {
     rename.reset();
@@ -91,10 +96,17 @@ export function BoardColumn({ boardId, column, canEdit }: BoardColumnProps) {
         {remove.isError && <FormError message={boardErrorMessage(remove.error)} />}
       </div>
 
-      <div className="flex min-h-80 flex-col gap-3 pt-4 pb-12">
-        {column.cards.map((card) => (
-          <CardTile key={card.id} boardId={boardId} card={card} canEdit={canEdit} />
-        ))}
+      <div
+        ref={setDropRef}
+        className={`flex min-h-80 flex-col gap-3 rounded-card pt-4 pb-12 transition-colors ${
+          isOver && column.cards.length === 0 ? 'bg-accent-100' : ''
+        }`}
+      >
+        <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
+          {column.cards.map((card) => (
+            <CardTile key={card.id} boardId={boardId} card={card} canEdit={canEdit} />
+          ))}
+        </SortableContext>
         {column.cards.length === 0 && !canEdit && (
           <p className="text-[13px] text-neutral-600">Карточек нет</p>
         )}
