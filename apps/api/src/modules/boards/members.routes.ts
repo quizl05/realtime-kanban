@@ -3,7 +3,9 @@ import { z } from 'zod';
 import type { BoardRole, Prisma } from '../../generated/prisma/client.js';
 import { HttpError } from '../../lib/http-error.js';
 import { isUniqueViolation } from '../../lib/prisma-errors.js';
+import { changeMeta } from '../../realtime/realtime.plugin.js';
 import { OWNER_ROLES, READ_ROLES, requireBoardRole } from './board-access.js';
+import { bumpVersion } from './board-version.js';
 import { boardParams } from './boards.schemas.js';
 import { addMemberBody, memberParams, memberSchema, updateMemberBody } from './members.schemas.js';
 
@@ -19,15 +21,6 @@ const toMember = ({ role, user }: MemberRow) => ({ ...user, role });
 const memberNotFound = () => new HttpError(404, 'Member not found');
 const onlyOwner = (action: string) =>
   new HttpError(409, `The only owner of the board cannot ${action}`);
-
-/**
- * Блокирует строку доски до конца транзакции. Изменения участников одной доски идут
- * по очереди, поэтому два owner не могут одновременно понизить друг друга и оставить
- * доску без владельца.
- */
-async function lockBoard(tx: Prisma.TransactionClient, boardId: string): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM "Board" WHERE id = ${boardId}::uuid FOR UPDATE`;
-}
 
 const countOwners = (tx: Prisma.TransactionClient, boardId: string) =>
   tx.boardMember.count({ where: { boardId, role: 'owner' } });
@@ -83,17 +76,26 @@ const membersRoutes: FastifyPluginAsyncZod = async (app) => {
       });
       if (!user) throw new HttpError(404, 'No registered user with this email');
 
-      const member = await app.prisma.boardMember
-        .create({
-          data: { boardId, userId: user.id, role: request.body.role },
-          select: memberSelect,
+      const { version, member } = await app.prisma
+        .$transaction(async (tx) => {
+          const version = await bumpVersion(tx, boardId);
+          const row = await tx.boardMember.create({
+            data: { boardId, userId: user.id, role: request.body.role },
+            select: memberSelect,
+          });
+          return { version, member: toMember(row) };
         })
         .catch((error: unknown) => {
           throw isUniqueViolation(error)
             ? new HttpError(409, 'User is already a member of this board')
             : error;
         });
-      return reply.status(201).send(toMember(member));
+      app.realtime.publish('members:changed', {
+        ...changeMeta(request, boardId, version),
+        change: 'added',
+        member,
+      });
+      return reply.status(201).send(member);
     },
   );
 
@@ -107,8 +109,8 @@ const membersRoutes: FastifyPluginAsyncZod = async (app) => {
       const { boardId, userId } = request.params;
       const { role } = request.body;
 
-      return app.prisma.$transaction(async (tx) => {
-        await lockBoard(tx, boardId);
+      const { version, member } = await app.prisma.$transaction(async (tx) => {
+        const version = await bumpVersion(tx, boardId);
         if ((await roleOf(tx, boardId, request.user.sub)) !== 'owner') {
           throw new HttpError(403, 'Insufficient board role');
         }
@@ -118,13 +120,20 @@ const membersRoutes: FastifyPluginAsyncZod = async (app) => {
           throw onlyOwner('change their role');
         }
 
-        const member = await tx.boardMember.update({
+        const row = await tx.boardMember.update({
           where: { boardId_userId: { boardId, userId } },
           data: { role },
           select: memberSelect,
         });
-        return toMember(member);
+        return { version, member: toMember(row) };
       });
+      // Сокеты участника остаются в комнате: он получит members:changed и обновит права
+      app.realtime.publish('members:changed', {
+        ...changeMeta(request, boardId, version),
+        change: 'updated',
+        member,
+      });
+      return member;
     },
   );
 
@@ -135,8 +144,8 @@ const membersRoutes: FastifyPluginAsyncZod = async (app) => {
       const { boardId, userId } = request.params;
       const self = userId === request.user.sub;
 
-      await app.prisma.$transaction(async (tx) => {
-        await lockBoard(tx, boardId);
+      const { version, member } = await app.prisma.$transaction(async (tx) => {
+        const version = await bumpVersion(tx, boardId);
         // Себя может удалить любой участник (выйти из доски), других — только owner
         const requesterRole = await roleOf(tx, boardId, request.user.sub);
         if (!requesterRole) throw new HttpError(404, 'Board not found');
@@ -150,8 +159,20 @@ const membersRoutes: FastifyPluginAsyncZod = async (app) => {
           throw onlyOwner('leave it');
         }
 
-        await tx.boardMember.delete({ where: { boardId_userId: { boardId, userId } } });
+        const row = await tx.boardMember.delete({
+          where: { boardId_userId: { boardId, userId } },
+          select: memberSelect,
+        });
+        return { version, member: toMember(row) };
       });
+      // Удалённый ещё в комнате и получит это событие; сразу после него его сокеты
+      // выходят из комнаты, и следующие события доски до него уже не дойдут
+      app.realtime.publish('members:changed', {
+        ...changeMeta(request, boardId, version),
+        change: 'removed',
+        member,
+      });
+      await app.realtime.removeUserFromBoard(boardId, userId);
       return reply.status(204).send();
     },
   );

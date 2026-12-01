@@ -9,6 +9,18 @@ const variants = {
     pill: 'border-divider text-ink',
     dot: 'bg-accent-400 shadow-[0_0_10px_var(--color-accent-400)]',
   },
+  connecting: {
+    pill: 'border-divider text-ink',
+    dot: 'bg-accent-400 shadow-[0_0_10px_var(--color-accent-400)]',
+  },
+  connected: {
+    pill: 'border-divider text-ink',
+    dot: 'bg-accent shadow-[0_0_10px_var(--color-accent)]',
+  },
+  reconnecting: {
+    pill: 'border-danger/50 bg-danger/12 text-danger-soft',
+    dot: 'bg-danger shadow-[0_0_10px_var(--color-danger)]',
+  },
   offline: {
     pill: 'border-danger/50 bg-danger/12 text-danger-soft',
     dot: 'bg-danger shadow-[0_0_10px_var(--color-danger)]',
@@ -23,6 +35,12 @@ function labelOf(state: SyncState): string {
       return 'Синхронизация…';
     case 'offline':
       return state.queued > 0 ? `Офлайн · ${state.queued} в очереди` : 'Офлайн · изменений нет';
+    case 'connecting':
+      return 'Подключение…';
+    case 'connected':
+      return 'Подключено';
+    case 'reconnecting':
+      return 'Переподключение…';
   }
 }
 

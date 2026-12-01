@@ -49,6 +49,9 @@ model RefreshToken {
 model Board {
   id        String   @id @default(uuid()) @db.Uuid
   title     String
+  /// Растёт на 1 при каждом изменении доски, колонок, карточек и участников
+  /// (в той же транзакции, что и запись). Клиент по ней замечает пропущенные события
+  version   Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

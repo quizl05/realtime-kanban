@@ -16,4 +16,10 @@ export interface Presence {
 }
 
 export type SyncState =
-  { kind: 'synced'; version: number } | { kind: 'syncing' } | { kind: 'offline'; queued: number };
+  | { kind: 'synced'; version: number }
+  | { kind: 'syncing' }
+  | { kind: 'offline'; queued: number }
+  // Статус realtime-соединения (Этап 2); полноценная синхронизация офлайн — Этап 4
+  | { kind: 'connecting' }
+  | { kind: 'connected' }
+  | { kind: 'reconnecting' };

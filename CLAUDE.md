@@ -116,9 +116,41 @@
 - Фронт деплоим на Vercel, бэк вместе с Postgres и Redis — на Railway или Fly.io (выбрать при подготовке деплоя)
 - Почему: для портфолио это самый простой вариант. VPS с Docker Compose даёт больше контроля, но требует больше возни
 
+## Realtime (Этап 2)
+
+### Правило версии доски
+
+- Каждая запись (доска, колонки, карточки, участники) увеличивает `Board.version` на 1 **в той же транзакции**, что и сама запись: первой командой транзакции идёт `bumpVersion` (`apps/api/src/modules/boards/board-version.ts`). Этот же `UPDATE` блокирует строку доски, поэтому записи одной доски идут по очереди
+- Событие в комнату доски отправляется только **после коммита** транзакции (`app.realtime.publish` вне `$transaction`)
+- Неудачная запись (400, 403, 404, 409) версию не меняет и ничего не рассылает
+- `GET /boards/:boardId` возвращает `version`
+
+### Контракт событий
+
+Источник правды: Zod-схемы в `apps/api/src/realtime/events.ts`; фронт повторяет типы в `apps/web/src/realtime/events.ts`.
+
+- Подключение: Socket.io на том же адресе, что и API, access-токен в `auth.token`. Ошибка handshake: `connect_error` с `message: 'Unauthorized'`
+- Клиент → сервер:
+  - `board:join` `{ boardId }` с ack: `{ ok: true, version, presence: [{ id, name }] }` или `{ ok: false, error: { code, message } }`. Не участник и несуществующая доска получают одинаковый ответ `NOT_FOUND`
+  - `board:leave` `{ boardId }`
+- Сервер → клиент, в комнату `board:<id>`. Общие поля каждого события: `boardId`, `version` (после изменения), `actorId`, `originClientId` (заголовок `X-Client-Id` запроса или `null`)
+
+| Событие                                      | Данные                                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------------------- |
+| `card:created`, `card:updated`, `card:moved` | `card: { id, columnId, title, position }`                                        |
+| `card:deleted`                               | `cardId`                                                                         |
+| `column:created`, `column:updated`           | `column: { id, boardId, title, position }`                                       |
+| `column:deleted`                             | `columnId` (карточки удалены вместе с колонкой)                                  |
+| `board:updated`                              | `board: { id, title }`                                                           |
+| `board:deleted`                              | только общие поля                                                                |
+| `members:changed`                            | `change: 'added' \| 'updated' \| 'removed'`, `member: { id, name, email, role }` |
+
+- `presence:update` `{ boardId, users: [{ id, name }] }`: без версии; пользователь с несколькими вкладками встречается один раз
+- Удалённый участник получает `members:changed` о себе, после чего его сокеты выходят из комнаты; после `board:deleted` комната пустеет
+- Клиент: события своей вкладки (`originClientId` совпадает) не применяет повторно, только сдвигает версию; если версия события не равна версии кэша + 1, перечитывает доску; пока идёт перетаскивание или в очереди есть переносы, события откладываются
+
 ## Известный техдолг
 
 - Zod-схемы лежат в `apps/api`, а не в `packages/shared`; фронт описывает типы ответов API вручную в `apps/web/src/api/types.ts`
 - В старых компонентах остались `white/xx` вместо цветов темы (например, рамка шапки в `AppHeader`)
 - Refresh-cookie с `SameSite=Lax` не будет работать, если фронт и API на разных доменах (Vercel и Railway/Fly.io): при деплое нужен общий домен
-- Неиспользуемые `PresenceStack`, `SyncStatus` и `Avatar` ждут Этапов 2 и 4

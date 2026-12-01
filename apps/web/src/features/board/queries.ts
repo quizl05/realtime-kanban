@@ -46,7 +46,11 @@ export function useCreateBoard() {
         boards ? [...boards, board] : boards,
       );
       // Новая доска пуста: кладём её в кэш, чтобы страница доски открылась сразу, без загрузки
-      queryClient.setQueryData<BoardDetail>(boardKeys.detail(board.id), { ...board, columns: [] });
+      queryClient.setQueryData<BoardDetail>(boardKeys.detail(board.id), {
+        ...board,
+        version: 0,
+        columns: [],
+      });
     },
   });
 }
@@ -128,7 +132,8 @@ export function useRenameCard(boardId: string) {
   });
 }
 
-const moveCardKey = (boardId: string) => [...boardKeys.detail(boardId), 'move-card'] as const;
+export const moveCardKey = (boardId: string) =>
+  [...boardKeys.detail(boardId), 'move-card'] as const;
 
 interface MoveContext {
   snapshot: BoardDetail | undefined;

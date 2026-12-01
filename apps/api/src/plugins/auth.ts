@@ -18,6 +18,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     /** preHandler-хук: пропускает запрос только с валидным access-токеном в Authorization: Bearer */
     authenticate: (request: FastifyRequest) => Promise<void>;
+    /** Проверяет access-токен и возвращает его владельца; иначе 401. Её же использует handshake Socket.io */
+    verifyAccessToken: (token: string | null | undefined) => { sub: string };
   }
 }
 
@@ -33,13 +35,22 @@ async function authPlugin(app: FastifyInstance, opts: AuthPluginOptions): Promis
     verify: { algorithms: ['HS256'] },
   });
 
-  app.decorate('authenticate', async (request: FastifyRequest) => {
+  app.decorate('verifyAccessToken', (token: string | null | undefined) => {
+    // Причину (нет токена, истёк, подпись) наружу не раскрываем
+    if (!token) throw unauthorized();
     try {
-      await request.jwtVerify();
+      const { sub } = app.jwt.verify<{ sub: unknown }>(token);
+      if (typeof sub !== 'string') throw new Error('Token has no subject');
+      return { sub };
     } catch {
-      // Причину (нет токена, истёк, подпись) наружу не раскрываем
       throw unauthorized();
     }
+  });
+
+  app.decorate('authenticate', async (request: FastifyRequest) => {
+    const header = request.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : null;
+    request.user = app.verifyAccessToken(token);
   });
 }
 

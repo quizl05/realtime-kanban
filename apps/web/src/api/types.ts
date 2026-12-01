@@ -64,6 +64,8 @@ export interface ColumnWithCards extends Column {
 
 /** Ответ GET /boards/:boardId: колонки и карточки уже отсортированы по position */
 export interface BoardDetail extends BoardSummary {
+  /** Растёт на 1 при каждом изменении доски; по ней сверяются realtime-события */
+  version: number;
   columns: ColumnWithCards[];
 }
 

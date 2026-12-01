@@ -41,5 +41,7 @@ export const boardSummarySchema = z.object({
 });
 
 export const boardDetailSchema = boardSummarySchema.extend({
+  /** Версия доски: растёт на 1 при каждом изменении, по ней клиент сверяет realtime-события */
+  version: z.number().int().nonnegative(),
   columns: z.array(columnSchema.extend({ cards: z.array(cardSchema) })),
 });

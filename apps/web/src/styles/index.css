@@ -33,6 +33,14 @@
   /* Второй цвет градиентов (логотип, активные переключатели) */
   --color-sky: #7aa8ff;
 
+  /* Цвета пользователей: аватары в присутствии (оттенки из прототипа) */
+  --color-avatar-1: oklch(0.55 0.15 255);
+  --color-avatar-2: oklch(0.55 0.15 150);
+  --color-avatar-3: oklch(0.55 0.15 310);
+  --color-avatar-4: oklch(0.55 0.15 30);
+  --color-avatar-5: oklch(0.55 0.15 200);
+  --color-avatar-6: oklch(0.55 0.15 80);
+
   /* Офлайн и ошибки */
   --color-danger: #ff6a50;
   --color-danger-soft: #ffb4a6;

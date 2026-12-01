@@ -4,13 +4,19 @@ import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { LoadingState, MessageState } from '../components/PageState';
+import { useAuth } from '../auth/AuthProvider';
 import { UserMenu } from '../features/auth/UserMenu';
 import { BoardCanvas } from '../features/board/components/BoardCanvas';
 import { MembersDialog } from '../features/board/components/MembersDialog';
+import { PresenceStack } from '../features/board/components/PresenceStack';
+import { SyncStatus } from '../features/board/components/SyncStatus';
 import { ViewSwitch } from '../features/board/components/ViewSwitch';
 import { boardErrorMessage, isNotFound } from '../features/board/error-message';
 import { canEditBoard, roleLabels } from '../features/board/permissions';
+import { presenceView } from '../features/board/presence';
 import { useBoard } from '../features/board/queries';
+import { useBoardRealtime } from '../features/board/use-board-realtime';
+import { useConnectionStatus } from '../realtime/RealtimeProvider';
 
 const linkClass = 'text-accent-700 underline-offset-[3px] hover:text-accent hover:underline';
 
@@ -31,10 +37,14 @@ export function BoardPage() {
   const board = query.data;
   const [membersOpen, setMembersOpen] = useState(false);
   const membersButton = useRef<HTMLButtonElement>(null);
+  const { state } = useAuth();
+  const { presence, setDragging } = useBoardRealtime(boardId);
+  const connection = useConnectionStatus();
+  const view = presenceView(presence, state.status === 'authenticated' ? state.user.id : null);
 
   let content;
   if (board) {
-    content = <BoardCanvas board={board} />;
+    content = <BoardCanvas board={board} onDraggingChange={setDragging} />;
   } else if (query.isPending) {
     content = <LoadingState label="Загружаем доску…" />;
   } else if (isNotFound(query.error)) {
@@ -84,6 +94,8 @@ export function BoardPage() {
         }
         end={
           <>
+            {board && <PresenceStack presence={view.presence} users={view.users} />}
+            {board && <SyncStatus state={{ kind: connection }} />}
             {board && (
               <Button
                 ref={membersButton}

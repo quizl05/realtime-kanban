@@ -21,6 +21,8 @@ export interface RequestOptions {
 }
 
 export interface ApiClient {
+  /** Id этой вкладки: уходит в X-Client-Id, по нему вкладка узнаёт свои realtime-события */
+  readonly clientId: string;
   request<T>(path: string, options?: RequestOptions): Promise<T>;
   /** Обновляет access-токен по refresh-cookie. null — сессии нет. Параллельные вызовы делят один запрос */
   refreshSession(): Promise<AuthResponse | null>;
@@ -33,6 +35,8 @@ export interface ApiClient {
 export interface ApiClientOptions {
   baseUrl: string;
   fetch?: typeof fetch;
+  /** По умолчанию новый случайный id: один на вкладку, пока жив этот клиент */
+  clientId?: string;
 }
 
 const REFRESH_LOCK = 'kanban:auth-refresh';
@@ -67,7 +71,11 @@ async function toApiError(response: Response): Promise<ApiError> {
  * HTTP-клиент API. Access-токен живёт только в памяти этого объекта (не в localStorage),
  * refresh-токен — в httpOnly cookie, поэтому все запросы идут с credentials: 'include'.
  */
-export function createApiClient({ baseUrl, fetch: fetchFn = fetch }: ApiClientOptions): ApiClient {
+export function createApiClient({
+  baseUrl,
+  fetch: fetchFn = fetch,
+  clientId = crypto.randomUUID(),
+}: ApiClientOptions): ApiClient {
   const root = baseUrl.replace(/\/+$/, '');
   let accessToken: string | null = null;
   let refreshing: Promise<AuthResponse | null> | null = null;
@@ -101,7 +109,7 @@ export function createApiClient({ baseUrl, fetch: fetchFn = fetch }: ApiClientOp
   }
 
   function send(path: string, options: RequestOptions, token: string | null): Promise<Response> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { 'x-client-id': clientId };
     const init: RequestInit = { method: options.method ?? 'GET', credentials: 'include', headers };
     if (options.body !== undefined) {
       headers['content-type'] = 'application/json';
@@ -136,6 +144,7 @@ export function createApiClient({ baseUrl, fetch: fetchFn = fetch }: ApiClientOp
   }
 
   return {
+    clientId,
     request,
     refreshSession,
     setAccessToken: (token) => {

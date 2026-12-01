@@ -30,7 +30,13 @@ const screenReaderInstructions = {
 };
 
 /** Горизонтально прокручиваемая область с колонками доски и переносом карточек */
-export function BoardCanvas({ board }: { board: BoardDetail }) {
+interface BoardCanvasProps {
+  board: BoardDetail;
+  /** Начало и конец перетаскивания: пока карточку тащат, realtime-события откладываются */
+  onDraggingChange?: (dragging: boolean) => void;
+}
+
+export function BoardCanvas({ board, onDraggingChange }: BoardCanvasProps) {
   const canEdit = canEditBoard(board.role);
   const [moveError, setMoveError] = useState<string | null>(null);
   const move = useMoveCard(board.id, {
@@ -92,6 +98,7 @@ export function BoardCanvas({ board }: { board: BoardDetail }) {
     const card = board.columns.flatMap((c) => c.cards).find((c) => c.id === active.id);
     if (!card) return;
     dragging.current = true;
+    onDraggingChange?.(true);
     setMoveError(null);
     setActiveCard(card);
     setDragColumns(board.columns);
@@ -122,7 +129,7 @@ export function BoardCanvas({ board }: { board: BoardDetail }) {
     setActiveCard(null);
   };
 
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
+  const drop = ({ active, over }: DragEndEvent) => {
     finish();
     const current = dragColumns;
     if (!over || !current) return setDragColumns(null);
@@ -147,9 +154,20 @@ export function BoardCanvas({ board }: { board: BoardDetail }) {
     move.mutate(plan);
   };
 
+  // О конце перетаскивания сообщаем уже после постановки переноса в очередь:
+  // отложенные события применятся, только когда очередь опустеет
+  const onDragEnd = (event: DragEndEvent) => {
+    try {
+      drop(event);
+    } finally {
+      onDraggingChange?.(false);
+    }
+  };
+
   const onDragCancel = () => {
     finish();
     setDragColumns(null);
+    onDraggingChange?.(false);
   };
 
   return (

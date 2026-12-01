@@ -14,6 +14,7 @@ import healthPlugin from './plugins/health.js';
 import prismaPlugin from './plugins/prisma.js';
 import rateLimitPlugin from './plugins/rate-limit.js';
 import redisPlugin from './plugins/redis.js';
+import realtimePlugin from './realtime/realtime.plugin.js';
 
 export interface BuildAppOptions {
   env: Env;
@@ -36,6 +37,7 @@ export function buildApp({ env, logger = false }: BuildAppOptions) {
   app.register(prismaPlugin, { databaseUrl: env.DATABASE_URL });
   app.register(redisPlugin, { redisUrl: env.REDIS_URL });
   app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
+  app.register(realtimePlugin, { webOrigin: env.WEB_ORIGIN });
   app.register(rateLimitPlugin);
   app.register(healthPlugin);
   app.register(authRoutes, {

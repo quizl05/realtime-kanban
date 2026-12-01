@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import type { BoardSummary } from '../api/types';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
@@ -12,9 +12,19 @@ import { UserMenu } from '../features/auth/UserMenu';
 import { boardErrorMessage } from '../features/board/error-message';
 import { roleLabels } from '../features/board/permissions';
 import { useBoards, useCreateBoard } from '../features/board/queries';
+import type { BoardsNotice } from '../features/board/use-board-realtime';
+
+/** Сообщение, с которым сюда увели с доски (удалили из участников, доску удалили) */
+function noticeOf(state: unknown): string | null {
+  if (typeof state !== 'object' || state === null || !('notice' in state)) return null;
+  const { notice } = state as BoardsNotice;
+  return typeof notice === 'string' ? notice : null;
+}
 
 export function BoardsPage() {
   const boards = useBoards();
+  const location = useLocation();
+  const [notice, setNotice] = useState(() => noticeOf(location.state));
 
   let content;
   if (boards.data) {
@@ -49,6 +59,17 @@ export function BoardsPage() {
           </div>
           <CreateBoardForm />
         </div>
+        {notice && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-group border border-danger/45 bg-danger/12 px-4 py-3 text-sm text-danger-soft"
+          >
+            <p className="flex-1">{notice}</p>
+            <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>
+              Закрыть
+            </Button>
+          </div>
+        )}
         {content}
       </main>
     </div>

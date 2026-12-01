@@ -16,6 +16,7 @@ export function boardDetail(role: BoardRole = 'owner'): BoardDetail {
     id: BOARD_ID,
     title: 'Портфолио',
     role,
+    version: 5,
     columns: [
       {
         id: TODO,

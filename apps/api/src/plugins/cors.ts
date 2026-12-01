@@ -13,7 +13,7 @@ async function corsPlugin(app: FastifyInstance, opts: CorsPluginOptions): Promis
     // Нужно для refresh-cookie: браузер отправляет и принимает её только при credentials
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Id'],
   });
 }
 
