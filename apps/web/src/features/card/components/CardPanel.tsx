@@ -1,4 +1,4 @@
-import { type RefObject, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import type { Card } from '../../../api/types';
 import { useAuth } from '../../../auth/AuthProvider';
 import { Button } from '../../../components/Button';
@@ -9,6 +9,7 @@ import { PresenceStack } from '../../board/components/PresenceStack';
 import { boardErrorMessage } from '../../board/error-message';
 import { presenceView } from '../../board/presence';
 import { useRenameCard } from '../../board/queries';
+import { useConnectivity } from '../../../offline/connectivity';
 import { useAwarenessUsers } from '../use-awareness-users';
 import { type CollabStatus, useCollabSession } from '../use-collab-session';
 import { DescriptionEditor } from './DescriptionEditor';
@@ -42,9 +43,29 @@ export function CardPanel({
 }: CardPanelProps) {
   const { state } = useAuth();
   const meId = state.status === 'authenticated' ? state.user.id : null;
-  const { session, status, error, loaded, scope, user } = useCollabSession(card.id, {
+  const {
+    session,
+    status,
+    error,
+    loaded,
+    localReady,
+    scope,
+    user,
+    unsynced,
+    notice,
+    dismissNotice,
+  } = useCollabSession(card.id, {
+    boardId,
+    canEdit,
     onGone: () => onGone('Карточки больше нет или у вас нет к ней доступа.'),
   });
+  const { online, setCardStatus } = useConnectivity();
+
+  // Статус провайдера карточки — один из трёх источников общего индикатора
+  useEffect(() => {
+    setCardStatus(status);
+  }, [status, setCardStatus]);
+  useEffect(() => () => setCardStatus(null), [setCardStatus]);
   const viewers = useAwarenessUsers(session?.provider.awareness);
   const presence = presenceView(viewers, meId, 'в карточке');
 
@@ -56,8 +77,11 @@ export function CardPanel({
   };
 
   // Писать можно, только если роль позволяет и сервер не выдал соединение только для чтения
-  const editable = canEdit && scope !== 'readonly';
-  const view = statusView[status];
+  // Офлайн editor пишет в локальную копию: Yjs сольёт правки с сервером при подключении
+  const editable = canEdit && scope !== 'readonly' && notice === null;
+  const view = online
+    ? statusView[status]
+    : { label: 'Нет соединения · правки сохраняются на устройстве', dot: 'bg-danger' };
 
   return (
     <Dialog title={card.title} onClose={onClose} returnFocusRef={returnFocusRef} wide>
@@ -66,6 +90,11 @@ export function CardPanel({
           <span className={`size-2 rounded-full ${view.dot}`} />
           {view.label}
         </div>
+        {unsynced > 0 && (
+          <span className="rounded-chip border border-danger/45 bg-danger/12 px-2 py-0.5 text-[11px] text-danger-soft">
+            Не синхронизировано
+          </span>
+        )}
         <div className="flex-1" />
         <div className="flex items-center gap-2 text-[13px] text-neutral-700">
           <span>Сейчас в карточке</span>
@@ -94,7 +123,7 @@ export function CardPanel({
           />
         ) : (
           <div>
-            <Button variant="ghost" size="sm" onClick={() => setRenaming(true)}>
+            <Button variant="ghost" size="sm" writes onClick={() => setRenaming(true)}>
               Изменить название
             </Button>
           </div>
@@ -105,11 +134,41 @@ export function CardPanel({
           Описание
           {!editable && <span className="font-normal"> · только чтение</span>}
         </h3>
+        {notice && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-group border border-danger/45 bg-danger/12 px-3 py-2.5 text-sm text-danger-soft"
+          >
+            <p className="flex-1">{notice}</p>
+            <Button variant="ghost" size="sm" onClick={dismissNotice}>
+              Понятно
+            </Button>
+          </div>
+        )}
         {error && <FormError message={error} />}
-        {session && (
-          <DescriptionEditor session={session} user={user} editable={editable} loaded={loaded} />
+        {!loaded &&
+          (localReady && !online ? (
+            <p className="text-sm text-neutral-700">
+              Описание этой карточки ещё не сохранено на устройстве. Оно загрузится, когда появится
+              соединение.
+            </p>
+          ) : (
+            <div
+              role="status"
+              aria-label="Загружаем описание"
+              className="flex flex-col gap-2.5 py-2"
+            >
+              <span className="h-3.5 w-3/4 animate-pulse rounded-chip bg-neutral-200" />
+              <span className="h-3.5 w-full animate-pulse rounded-chip bg-neutral-200" />
+              <span className="h-3.5 w-2/3 animate-pulse rounded-chip bg-neutral-200" />
+            </div>
+          ))}
+        {session && loaded && (
+          <DescriptionEditor session={session} user={user} editable={editable} />
         )}
       </section>
     </Dialog>
   );
 }
+
+export default CardPanel;

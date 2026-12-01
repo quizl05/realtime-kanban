@@ -13,6 +13,7 @@ import { boardErrorMessage } from '../features/board/error-message';
 import { roleLabels } from '../features/board/permissions';
 import { useBoards, useCreateBoard } from '../features/board/queries';
 import type { BoardsNotice } from '../features/board/use-board-realtime';
+import { useWriteAccess } from '../offline/connectivity';
 
 /** Сообщение, с которым сюда увели с доски (удалили из участников, доску удалили) */
 function noticeOf(state: unknown): string | null {
@@ -29,6 +30,13 @@ export function BoardsPage() {
   let content;
   if (boards.data) {
     content = boards.data.length > 0 ? <BoardList boards={boards.data} /> : <EmptyBoards />;
+  } else if (boards.isPending && boards.fetchStatus === 'paused') {
+    content = (
+      <MessageState
+        title="Нет соединения"
+        message="Список досок ещё не сохранён на устройстве. Он загрузится, когда появится соединение."
+      />
+    );
   } else if (boards.isPending) {
     content = <LoadingState label="Загружаем доски…" />;
   } else {
@@ -81,10 +89,11 @@ function CreateBoardForm() {
   const create = useCreateBoard();
   const [title, setTitle] = useState('');
 
+  const { canWrite } = useWriteAccess();
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = title.trim();
-    if (!trimmed) return;
+    if (!trimmed || !canWrite) return;
     create.mutate(trimmed, { onSuccess: (board) => void navigate(`/boards/${board.id}`) });
   };
 
@@ -105,6 +114,7 @@ function CreateBoardForm() {
         </div>
         <Button
           type="submit"
+          writes
           disabled={create.isPending || !title.trim()}
           className="whitespace-nowrap"
         >

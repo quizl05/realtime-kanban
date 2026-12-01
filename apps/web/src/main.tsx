@@ -2,11 +2,16 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { apiClient, createCollabProvider, createRealtimeConnection } from './app/api-client';
+import { API_URL, apiClient, createRealtimeConnection } from './app/api-client';
 import { createQueryClient } from './app/query-client';
 import { routes } from './app/routes';
 import { AuthProvider } from './auth/AuthProvider';
-import { CollabProviderFactory } from './features/card/collab-provider';
+import { CollabSettingsProvider, collabUrl } from './features/card/collab-provider';
+import { ConnectivityProvider } from './offline/connectivity';
+import { OfflineCacheSync } from './offline/OfflineCacheSync';
+import { OfflineStore } from './offline/offline-store';
+import { OfflineStoreProvider } from './offline/OfflineProvider';
+import { deleteIndexedDb, indexedDbStorage } from './offline/storage';
 import { RealtimeProvider } from './realtime/RealtimeProvider';
 import './styles/index.css';
 
@@ -15,17 +20,28 @@ if (!rootElement) throw new Error('Не найден элемент #root');
 
 const queryClient = createQueryClient();
 const router = createBrowserRouter(routes);
+const offlineStore = new OfflineStore({
+  storage: indexedDbStorage(),
+  deleteDatabase: deleteIndexedDb,
+});
+const collabSettings = { url: collabUrl(API_URL) };
 
 createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AuthProvider client={apiClient}>
-        <RealtimeProvider createConnection={createRealtimeConnection}>
-          <CollabProviderFactory create={createCollabProvider}>
-            <RouterProvider router={router} />
-          </CollabProviderFactory>
-        </RealtimeProvider>
-      </AuthProvider>
+      <OfflineStoreProvider store={offlineStore}>
+        <AuthProvider client={apiClient}>
+          <OfflineCacheSync>
+            <RealtimeProvider createConnection={createRealtimeConnection}>
+              <ConnectivityProvider>
+                <CollabSettingsProvider settings={collabSettings}>
+                  <RouterProvider router={router} />
+                </CollabSettingsProvider>
+              </ConnectivityProvider>
+            </RealtimeProvider>
+          </OfflineCacheSync>
+        </AuthProvider>
+      </OfflineStoreProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

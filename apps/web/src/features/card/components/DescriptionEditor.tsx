@@ -38,12 +38,14 @@ interface DescriptionEditorProps {
   session: CollabSession;
   user: CollabUser | null;
   editable: boolean;
-  /** Документ синхронизирован хотя бы раз; до этого показываем скелетон */
-  loaded: boolean;
 }
 
-/** Описание карточки: TipTap поверх Yjs-документа card:<cardId> */
-export function DescriptionEditor({ session, user, editable, loaded }: DescriptionEditorProps) {
+/**
+ * Описание карточки: TipTap поверх Yjs-документа card:<cardId>.
+ * Создавать только после загрузки документа (с сервера или из локальной копии): иначе TipTap
+ * запишет в пустой Y.Doc начальный абзац, и документ будет выглядеть «загруженным».
+ */
+export function DescriptionEditor({ session, user, editable }: DescriptionEditorProps) {
   const { awareness } = session.provider;
 
   const editor = useEditor(
@@ -88,16 +90,7 @@ export function DescriptionEditor({ session, user, editable, loaded }: Descripti
   return (
     <div className="flex flex-col gap-2">
       {editable && editor && <EditorToolbar editor={editor} />}
-      {!loaded && (
-        <div role="status" aria-label="Загружаем описание" className="flex flex-col gap-2.5 py-2">
-          <span className="h-3.5 w-3/4 animate-pulse rounded-chip bg-neutral-200" />
-          <span className="h-3.5 w-full animate-pulse rounded-chip bg-neutral-200" />
-          <span className="h-3.5 w-2/3 animate-pulse rounded-chip bg-neutral-200" />
-        </div>
-      )}
-      <div className={loaded ? undefined : 'hidden'}>
-        <EditorContent editor={editor} />
-      </div>
+      <EditorContent editor={editor} />
     </div>
   );
 }

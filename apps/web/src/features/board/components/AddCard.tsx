@@ -24,6 +24,7 @@ export function AddCard({ boardId, columnId, columnTitle }: AddCardProps) {
   if (!open) {
     return (
       <Button
+        writes
         variant="ghost"
         aria-label={`Добавить карточку в колонку «${columnTitle}»`}
         onClick={() => setOpen(true)}

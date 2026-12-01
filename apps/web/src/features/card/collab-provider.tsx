@@ -1,4 +1,3 @@
-import { HocuspocusProvider } from '@hocuspocus/provider';
 import { createContext, type ReactNode, useContext } from 'react';
 import type * as Y from 'yjs';
 
@@ -20,6 +19,8 @@ export interface CollabProviderEvents {
   authenticationFailed: { reason: string };
   /** Сервер закрыл соединение с документом: access-revoked, document-deleted… */
   close: { event: { code: number; reason: string } };
+  /** Сколько локальных изменений ещё не подтвердил сервер */
+  unsyncedChanges: { number: number };
 }
 
 /**
@@ -58,38 +59,46 @@ export function collabUrl(apiUrl: string): string {
   return url.toString();
 }
 
-/** Настоящий провайдер Hocuspocus; у каждого свой WebSocket, destroy() его закрывает */
-export function hocuspocusProviderFactory(url: string): CreateCollabProvider {
-  return ({ name, document, token }) => {
-    const provider = new HocuspocusProvider({ url, name, document, token });
-    return {
-      get awareness() {
-        return provider.awareness;
-      },
-      on: (event, listener) => {
-        provider.on(event, listener);
-      },
-      sendToken: () => provider.sendToken(),
-      startSync: () => provider.startSync(),
-      destroy: () => provider.destroy(),
-    };
-  };
+/**
+ * Локальная копия документа в IndexedDB (y-indexeddb): описание открывается без сети,
+ * а правки офлайн доживают до подключения.
+ */
+export interface LocalPersistence {
+  /** Локальное состояние загружено в Y.Doc */
+  readonly whenSynced: Promise<unknown>;
+  /** Удаляет локальную копию (и закрывает её) */
+  clearData(): Promise<void>;
+  destroy(): Promise<void>;
 }
 
-const CollabContext = createContext<CreateCollabProvider | null>(null);
+export type CreatePersistence = (name: string, doc: Y.Doc) => LocalPersistence;
 
-export function CollabProviderFactory({
-  create,
+/**
+ * Настройки совместного редактирования. Настоящие провайдер и персистентность создаются
+ * в ленивом чанке панели карточки (collab-backends.ts), чтобы Hocuspocus, Yjs и TipTap
+ * не попадали в основной бандл. Тесты подставляют подделки.
+ */
+export interface CollabSettings {
+  /** ws(s)://<хост API>/collab */
+  url: string;
+  createProvider?: CreateCollabProvider;
+  createPersistence?: CreatePersistence;
+}
+
+const CollabContext = createContext<CollabSettings | null>(null);
+
+export function CollabSettingsProvider({
+  settings,
   children,
 }: {
-  create: CreateCollabProvider;
+  settings: CollabSettings;
   children: ReactNode;
 }) {
-  return <CollabContext.Provider value={create}>{children}</CollabContext.Provider>;
+  return <CollabContext.Provider value={settings}>{children}</CollabContext.Provider>;
 }
 
-export function useCreateCollabProvider(): CreateCollabProvider {
-  const create = useContext(CollabContext);
-  if (!create) throw new Error('useCreateCollabProvider вызван вне CollabProviderFactory');
-  return create;
+export function useCollabSettings(): CollabSettings {
+  const settings = useContext(CollabContext);
+  if (!settings) throw new Error('useCollabSettings вызван вне CollabSettingsProvider');
+  return settings;
 }

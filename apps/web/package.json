@@ -16,7 +16,9 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@hocuspocus/provider": "^4.9.0",
+    "@tanstack/query-async-storage-persister": "^5.108.4",
     "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query-persist-client": "^5.108.4",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",
     "@tiptap/extension-collaboration-caret": "^3.35.1",
@@ -24,10 +26,12 @@
     "@tiptap/react": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
     "@tiptap/y-tiptap": "^3.3.1",
+    "idb-keyval": "^6.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3",
     "socket.io-client": "^4.8.4",
+    "y-indexeddb": "^9.0.12",
     "yjs": "^13.6.33"
   },
   "devDependencies": {

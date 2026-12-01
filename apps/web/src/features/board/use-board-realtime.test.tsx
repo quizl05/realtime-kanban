@@ -77,7 +77,7 @@ describe('realtime на странице доски', () => {
     await waitFor(() => expect(within(presence).getAllByRole('listitem')).toHaveLength(2));
     expect(within(presence).getByTitle('Аня (вы) — на доске')).toHaveTextContent('ВЫ');
     expect(within(presence).getByTitle('Марат Галиев — на доске')).toHaveTextContent('МГ');
-    expect(screen.getByText('Подключено')).toBeInTheDocument();
+    expect(screen.getByText('Синхронизировано · v.5')).toBeInTheDocument();
 
     await realtime.emit('presence:update', {
       boardId: ids.board,

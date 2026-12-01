@@ -79,6 +79,7 @@ export function BoardColumn({ boardId, column, canEdit, onOpenCard }: BoardColum
         {canEdit && !renaming && (
           <div className="-mx-1 flex flex-wrap items-center gap-1">
             <Button
+              writes
               variant="ghost"
               size="sm"
               aria-label={`Переименовать колонку «${column.title}»`}

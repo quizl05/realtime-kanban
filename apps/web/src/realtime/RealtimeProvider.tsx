@@ -20,7 +20,8 @@ interface RealtimeProviderProps {
 /** Держит одно realtime-соединение, пока пользователь вошёл; при выходе закрывает его */
 export function RealtimeProvider({ createConnection, children }: RealtimeProviderProps) {
   const { state, client } = useAuth();
-  const authenticated = state.status === 'authenticated';
+  // Без подтверждённой сессии (режим «только офлайн») токена нет, подключаться не с чем
+  const authenticated = state.status === 'authenticated' && !state.offlineOnly;
   const [connection, setConnection] = useState<RealtimeConnection | null>(null);
 
   useEffect(() => {

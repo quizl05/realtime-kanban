@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BoardDetail, Card, ColumnWithCards } from '../../../api/types';
 import { TitleForm } from '../../../components/TitleForm';
 import { Toast } from '../../../components/Toast';
+import { useWriteAccess } from '../../../offline/connectivity';
 import { boardErrorMessage, moveErrorMessage } from '../error-message';
 import { findColumnId, planCardMove, relocateCard } from '../move-card';
 import { canEditBoard } from '../permissions';
@@ -43,6 +44,8 @@ const CLICK_AFTER_DRAG_MS = 300;
 
 export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvasProps) {
   const canEdit = canEditBoard(board.role);
+  // Без соединения перенос недоступен: он пишет через REST (очередь появится в Части B)
+  const { canWrite } = useWriteAccess();
   const [moveError, setMoveError] = useState<string | null>(null);
   const move = useMoveCard(board.id, {
     onMoveError: (error) => setMoveError(moveErrorMessage(error)),
@@ -186,7 +189,7 @@ export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvas
   return (
     <DndContext
       // Viewer не может переносить: без сенсоров перетаскивание не начнётся
-      sensors={canEdit ? sensors : []}
+      sensors={canEdit && canWrite ? sensors : []}
       collisionDetection={closestCorners}
       accessibility={{ announcements, screenReaderInstructions }}
       onDragStart={onDragStart}

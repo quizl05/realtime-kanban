@@ -5,11 +5,31 @@ import { createApiClient } from '../api/client';
 import { createQueryClient } from '../app/query-client';
 import { routes } from '../app/routes';
 import { AuthProvider } from '../auth/AuthProvider';
-import { CollabProviderFactory } from '../features/card/collab-provider';
+import { CollabSettingsProvider } from '../features/card/collab-provider';
+import { ConnectivityProvider } from '../offline/connectivity';
+import { OfflineCacheSync } from '../offline/OfflineCacheSync';
+import { OfflineStore } from '../offline/offline-store';
+import { OfflineStoreProvider } from '../offline/OfflineProvider';
+import { memoryStorage } from '../offline/storage';
 import { RealtimeProvider } from '../realtime/RealtimeProvider';
 import { API_URL } from './fake-api';
 import { createFakeCollab, type FakeCollab } from './fake-collab';
 import { createFakeRealtime, type FakeRealtime } from './fake-realtime';
+
+/** Офлайн-хранилище в памяти; deletedDatabases — какие базы Yjs-документов «удалены» */
+export function createTestOfflineStore(storage = memoryStorage()) {
+  const deletedDatabases: string[] = [];
+  const store = new OfflineStore({
+    storage: storage.storage,
+    deleteDatabase: async (name) => {
+      deletedDatabases.push(name);
+    },
+    throttleTime: 0,
+  });
+  return { store, data: storage.data, deletedDatabases, storage };
+}
+
+export type TestOfflineStore = ReturnType<typeof createTestOfflineStore>;
 
 /** Рендерит приложение целиком (маршруты, авторизация, Query) с подменённым fetch */
 export function renderApp(
@@ -17,19 +37,32 @@ export function renderApp(
   fetchFn: typeof fetch,
   realtime: FakeRealtime = createFakeRealtime(),
   collab: FakeCollab = createFakeCollab(),
+  offline: TestOfflineStore = createTestOfflineStore(),
 ) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const client = createApiClient({ baseUrl: API_URL, fetch: fetchFn, clientId: 'this-tab' });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <AuthProvider client={client}>
-        <RealtimeProvider createConnection={realtime.create}>
-          <CollabProviderFactory create={collab.create}>
-            <RouterProvider router={router} />
-          </CollabProviderFactory>
-        </RealtimeProvider>
-      </AuthProvider>
+  const queryClient = createQueryClient();
+  const settings = {
+    url: 'ws://api.test/collab',
+    createProvider: collab.create,
+    createPersistence: collab.createPersistence,
+  };
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <OfflineStoreProvider store={offline.store}>
+        <AuthProvider client={client}>
+          <OfflineCacheSync>
+            <RealtimeProvider createConnection={realtime.create}>
+              <ConnectivityProvider>
+                <CollabSettingsProvider settings={settings}>
+                  <RouterProvider router={router} />
+                </CollabSettingsProvider>
+              </ConnectivityProvider>
+            </RealtimeProvider>
+          </OfflineCacheSync>
+        </AuthProvider>
+      </OfflineStoreProvider>
     </QueryClientProvider>,
   );
-  return { router, client, realtime, collab };
+  return { router, client, realtime, collab, offline, queryClient, unmount: view.unmount };
 }

@@ -33,6 +33,7 @@ export function ConfirmDelete({
   if (!asking) {
     return (
       <Button
+        writes
         variant={triggerVariant}
         size="sm"
         aria-label={label}
@@ -52,7 +53,7 @@ export function ConfirmDelete({
     >
       <p className="text-[13px] text-danger-soft">{question}</p>
       <div className="flex gap-2">
-        <Button variant="danger" size="sm" onClick={onConfirm} disabled={pending}>
+        <Button variant="danger" size="sm" writes onClick={onConfirm} disabled={pending}>
           {pending ? 'Подождите…' : confirmText}
         </Button>
         <Button

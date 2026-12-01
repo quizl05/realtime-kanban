@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, Ref } from 'react';
+import type { ButtonHTMLAttributes, MouseEvent, Ref } from 'react';
+import { useWriteAccess } from '../offline/connectivity';
 
 const variants = {
   // Градиент мятный → голубой, как активные переключатели в дизайне
@@ -21,6 +22,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: keyof typeof sizes;
   // В React 19 ref — обычный проп, он уходит в <button> вместе с остальными
   ref?: Ref<HTMLButtonElement>;
+  /**
+   * Кнопка пишет через REST: без соединения она недоступна (aria-disabled) и объясняет почему.
+   * Единая точка офлайн-ограничений; Часть B заменит её очередью операций.
+   */
+  writes?: boolean;
 }
 
 export function Button({
@@ -28,13 +34,27 @@ export function Button({
   size = 'md',
   type = 'button',
   className = '',
+  writes = false,
+  onClick,
+  title,
   ...rest
 }: ButtonProps) {
+  const { canWrite, hint } = useWriteAccess();
+  const blocked = writes && !canWrite;
+
   return (
     <button
-      type={type}
+      // Заблокированная кнопка не отправляет форму и не реагирует на нажатие,
+      // но остаётся в фокусе и показывает подсказку (у disabled подсказки не видно)
+      type={blocked ? 'button' : type}
       {...rest}
-      className={`cursor-pointer rounded-control font-extrabold transition duration-200 hover:-translate-y-px active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 ${sizes[size]} ${variants[variant]} ${className}`}
+      {...(blocked ? { 'aria-disabled': true } : {})}
+      title={blocked ? (hint ?? undefined) : title}
+      onClick={(event: MouseEvent<HTMLButtonElement>) => {
+        if (blocked) return event.preventDefault();
+        onClick?.(event);
+      }}
+      className={`cursor-pointer aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:translate-y-0 rounded-control font-extrabold transition duration-200 hover:-translate-y-px active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 ${sizes[size]} ${variants[variant]} ${className}`}
     />
   );
 }

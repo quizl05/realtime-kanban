@@ -1,6 +1,7 @@
 import { type FormEvent, type KeyboardEvent, useState } from 'react';
 import { Button } from './Button';
 import { FormError } from './FormError';
+import { useWriteAccess } from '../offline/connectivity';
 
 /** Ограничение длины названия совпадает с Zod-схемой titleBody в apps/api */
 export const TITLE_MAX_LENGTH = 200;
@@ -33,10 +34,12 @@ export function TitleForm({
 }: TitleFormProps) {
   const [value, setValue] = useState(defaultValue);
   const title = value.trim();
+  const { canWrite } = useWriteAccess();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (title && !pending) onSubmit(title);
+    // Enter в поле отправляет форму и без кнопки: офлайн тоже не пишем
+    if (title && !pending && canWrite) onSubmit(title);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -62,7 +65,7 @@ export function TitleForm({
         className="rounded-control border border-divider bg-surface px-3 py-2 text-[15px] text-ink caret-accent transition-colors placeholder:text-neutral-500 hover:border-neutral-400 focus-visible:border-accent focus-visible:outline-none"
       />
       <div className="flex gap-2">
-        <Button type="submit" disabled={pending || !title}>
+        <Button type="submit" writes disabled={pending || !title}>
           {pending ? 'Сохраняем…' : submitLabel}
         </Button>
         {onCancel && (

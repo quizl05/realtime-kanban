@@ -7,6 +7,8 @@ import type {
   CollabProviderConfig,
   CollabProviderEvents,
   CreateCollabProvider,
+  CreatePersistence,
+  LocalPersistence,
 } from '../features/card/collab-provider';
 
 type Listener = (payload: never) => void;
@@ -84,6 +86,37 @@ export class FakeCollabProvider implements CollabProvider {
   }
 }
 
+/** Подделка y-indexeddb: «локальная копия» живёт в памяти теста */
+export class FakePersistence implements LocalPersistence {
+  readonly whenSynced: Promise<unknown>;
+  cleared = false;
+  destroyed = false;
+
+  constructor(
+    readonly name: string,
+    readonly doc: Y.Doc,
+    saved: Uint8Array | undefined,
+    private readonly onClear: () => void = () => undefined,
+  ) {
+    // Как IndexeddbPersistence: сначала применяет сохранённое состояние, потом synced
+    this.whenSynced = Promise.resolve().then(() => {
+      if (saved) Y.applyUpdate(doc, saved, this);
+      return this;
+    });
+  }
+
+  async clearData() {
+    // Как настоящий clearData: база удалена, следующее открытие начнётся с пустой копии
+    this.onClear();
+    this.cleared = true;
+    this.destroyed = true;
+  }
+
+  async destroy() {
+    this.destroyed = true;
+  }
+}
+
 export function createFakeCollab() {
   const providers: FakeCollabProvider[] = [];
   const create: CreateCollabProvider = (config) => {
@@ -91,8 +124,21 @@ export function createFakeCollab() {
     providers.push(provider);
     return provider;
   };
+  const persistences: FakePersistence[] = [];
+  /** Что «лежит в IndexedDB» до открытия карточки: имя базы → состояние Yjs */
+  const savedLocally = new Map<string, Uint8Array>();
+  const createPersistence: CreatePersistence = (name, doc) => {
+    const persistence = new FakePersistence(name, doc, savedLocally.get(name), () =>
+      savedLocally.delete(name),
+    );
+    persistences.push(persistence);
+    return persistence;
+  };
   return {
     create,
+    createPersistence,
+    persistences,
+    savedLocally,
     providers,
     /** Провайдеры, которые ещё не уничтожены: открытые соединения */
     alive: () => providers.filter((p) => !p.destroyed),

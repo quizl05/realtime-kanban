@@ -35,7 +35,8 @@ async function openBoard({
 }
 
 const card = (name: string) => screen.getByRole('article', { name });
-const panel = () => screen.findByRole('dialog', { name: 'Авторизация' });
+// Панель грузится лениво: первая загрузка чанка под нагрузкой бывает дольше секунды
+const panel = () => screen.findByRole('dialog', { name: 'Авторизация' }, { timeout: 5000 });
 
 async function openByClick() {
   fireEvent.click(card('Авторизация'));

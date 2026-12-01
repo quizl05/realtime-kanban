@@ -108,6 +108,7 @@ export function CardTile({ boardId, card, canEdit, onOpen }: CardTileProps) {
         {canEdit && !editing && (
           <div className="-mx-1 -mb-1 flex flex-wrap items-center gap-1">
             <Button
+              writes
               variant="ghost"
               size="sm"
               aria-label={`Изменить карточку «${card.title}»`}

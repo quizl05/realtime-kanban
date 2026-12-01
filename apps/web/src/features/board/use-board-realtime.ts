@@ -5,6 +5,7 @@ import type { BoardDetail, BoardSummary } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
 import { BOARD_EVENT_NAMES, type BoardEvent, type PresenceUser } from '../../realtime/events';
 import { useRealtime } from '../../realtime/RealtimeProvider';
+import { useOfflineStore } from '../../offline/OfflineProvider';
 import { applyBoardEvent, classifyVersion } from './apply-event';
 import { forgetBoard, membersKey } from './members-queries';
 import { boardKeys, moveCardKey } from './queries';
@@ -27,6 +28,7 @@ export function useBoardRealtime(boardId: string) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { client, state } = useAuth();
+  const offline = useOfflineStore();
   const meId = state.status === 'authenticated' ? state.user.id : null;
 
   const [presence, setPresence] = useState<PresenceUser[]>([]);
@@ -37,9 +39,14 @@ export function useBoardRealtime(boardId: string) {
 
   // Обработчики живут в ref: подписки создаются один раз на соединение и доску,
   // а читают всегда свежие meId, navigate и clientId
-  const handlers = useRef<{ handle: (event: BoardEvent) => void; flush: () => void }>({
+  const handlers = useRef<{
+    handle: (event: BoardEvent) => void;
+    flush: () => void;
+    lost: (notice: string) => void;
+  }>({
     handle: () => undefined,
     flush: () => undefined,
+    lost: () => undefined,
   });
   const key = boardKeys.detail(boardId);
 
@@ -66,6 +73,8 @@ export function useBoardRealtime(boardId: string) {
     const location: BoardsNotice = { notice };
     void Promise.resolve(navigate('/boards', { replace: true, state: location })).then(() => {
       forgetBoard(queryClient, boardId);
+      // Офлайн-копии описаний карточек этой доски больше не нужны
+      if (meId) void offline.forgetBoardDocs(meId, boardId);
       queryClient.setQueryData<BoardSummary[]>(boardKeys.list(), (boards) =>
         boards?.filter((b) => b.id !== boardId),
       );
@@ -121,6 +130,8 @@ export function useBoardRealtime(boardId: string) {
     }
   };
 
+  handlers.current.lost = (notice) => leaveBoard(notice);
+
   handlers.current.flush = () => {
     if (busy()) return;
     for (const event of deferred.current.splice(0)) handlers.current.handle(event);
@@ -153,7 +164,12 @@ export function useBoardRealtime(boardId: string) {
       }
       if (!active) return;
       // Доступа нет (удалили, пока были офлайн): страница узнает это из GET и покажет 404
-      if (!ack.ok) return reload();
+      // Сервер не пускает в комнату: доступа больше нет (например, удалили, пока были офлайн)
+      if (!ack.ok) {
+        return ack.error.code === 'NOT_FOUND'
+          ? handlers.current.lost('У вас больше нет доступа к этой доске.')
+          : reload();
+      }
       setPresence(ack.presence);
       knownVersion.current = Math.max(knownVersion.current, ack.version);
       const board = queryClient.getQueryData<BoardDetail>(key);

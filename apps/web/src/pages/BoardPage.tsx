@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
@@ -17,9 +17,43 @@ import { canEditBoard, roleLabels } from '../features/board/permissions';
 import { presenceView } from '../features/board/presence';
 import { useBoard } from '../features/board/queries';
 import { useBoardRealtime } from '../features/board/use-board-realtime';
-import { CardPanel } from '../features/card/components/CardPanel';
 import { useCardPanel } from '../features/card/use-card-panel';
-import { useConnectionStatus } from '../realtime/RealtimeProvider';
+import type { SyncState } from '../features/board/types';
+import { type Connectivity, useConnectivity } from '../offline/connectivity';
+import { useOfflineStore } from '../offline/OfflineProvider';
+
+// TipTap, Yjs и Hocuspocus грузятся только при открытии карточки
+const CardPanel = lazy(() => import('../features/card/components/CardPanel'));
+
+function syncState(status: Connectivity, version: number): SyncState {
+  switch (status) {
+    case 'synced':
+      return { kind: 'synced', version };
+    case 'offline':
+      return { kind: 'offline', queued: 0 };
+    case 'reconnecting':
+      return { kind: 'reconnecting' };
+    case 'connecting':
+      return { kind: 'connecting' };
+  }
+}
+
+/** Пока грузится чанк панели карточки */
+function CardPanelFallback() {
+  return (
+    <div className="fixed inset-0 z-30 flex items-start justify-center bg-bg/70 px-4 py-12 backdrop-blur-[6px]">
+      <div
+        role="status"
+        aria-label="Открываем карточку"
+        className="flex w-full max-w-[760px] flex-col gap-3 rounded-card border border-divider bg-surface p-6 shadow-lg"
+      >
+        <span className="h-5 w-1/2 animate-pulse rounded-chip bg-neutral-200" />
+        <span className="h-3.5 w-full animate-pulse rounded-chip bg-neutral-200" />
+        <span className="h-3.5 w-2/3 animate-pulse rounded-chip bg-neutral-200" />
+      </div>
+    </div>
+  );
+}
 
 const linkClass = 'text-accent-700 underline-offset-[3px] hover:text-accent hover:underline';
 
@@ -37,21 +71,38 @@ function BackToBoards() {
 export function BoardPage() {
   const { boardId = '' } = useParams();
   const query = useBoard(boardId);
-  const board = query.data;
+  // 404 важнее офлайн-кэша: доступа больше нет, старую копию доски не показываем
+  const lost = isNotFound(query.error);
+  const board = lost ? undefined : query.data;
   const [membersOpen, setMembersOpen] = useState(false);
   const membersButton = useRef<HTMLButtonElement>(null);
   const { state } = useAuth();
   const { presence, setDragging } = useBoardRealtime(boardId);
-  const connection = useConnectionStatus();
+  const connectivity = useConnectivity();
   const view = presenceView(presence, state.status === 'authenticated' ? state.user.id : null);
   const panel = useCardPanel(board);
+  const offline = useOfflineStore();
+  const meId = state.status === 'authenticated' ? state.user.id : null;
+
+  // Доступ к доске потерян: офлайн-копии описаний её карточек больше не нужны
+  useEffect(() => {
+    if (lost && meId) void offline.forgetBoardDocs(meId, boardId);
+  }, [lost, meId, boardId, offline]);
 
   let content;
   if (board) {
     content = <BoardCanvas board={board} onDraggingChange={setDragging} onOpenCard={panel.open} />;
+  } else if (query.isPending && query.fetchStatus === 'paused') {
+    content = (
+      <MessageState
+        title="Нет соединения"
+        message="Эта доска ещё не сохранена на устройстве. Она откроется, когда появится соединение."
+        actions={<BackToBoards />}
+      />
+    );
   } else if (query.isPending) {
     content = <LoadingState label="Загружаем доску…" />;
-  } else if (isNotFound(query.error)) {
+  } else if (lost) {
     content = (
       <MessageState
         title="Доска не найдена"
@@ -99,7 +150,7 @@ export function BoardPage() {
         end={
           <>
             {board && <PresenceStack presence={view.presence} users={view.users} />}
-            {board && <SyncStatus state={{ kind: connection }} />}
+            {board && <SyncStatus state={syncState(connectivity.status, board.version)} />}
             {board && (
               <Button
                 ref={membersButton}
@@ -124,15 +175,17 @@ export function BoardPage() {
         />
       )}
       {board && panel.card && (
-        <CardPanel
-          key={panel.card.id}
-          boardId={board.id}
-          card={panel.card}
-          canEdit={canEditBoard(board.role)}
-          onClose={panel.close}
-          onGone={panel.gone}
-          returnFocusRef={panel.returnFocusRef}
-        />
+        <Suspense fallback={<CardPanelFallback />}>
+          <CardPanel
+            key={panel.card.id}
+            boardId={board.id}
+            card={panel.card}
+            canEdit={canEditBoard(board.role)}
+            onClose={panel.close}
+            onGone={panel.gone}
+            returnFocusRef={panel.returnFocusRef}
+          />
+        </Suspense>
       )}
       {panel.notice && <Toast message={panel.notice} onClose={panel.clearNotice} />}
     </div>

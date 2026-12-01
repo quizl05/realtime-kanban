@@ -34,7 +34,9 @@ function labelOf(state: SyncState): string {
     case 'syncing':
       return 'Синхронизация…';
     case 'offline':
-      return state.queued > 0 ? `Офлайн · ${state.queued} в очереди` : 'Офлайн · изменений нет';
+      return state.queued > 0
+        ? `Нет соединения · ${state.queued} в очереди`
+        : 'Нет соединения (изменения сохраняются на устройстве)';
     case 'connecting':
       return 'Подключение…';
     case 'connected':

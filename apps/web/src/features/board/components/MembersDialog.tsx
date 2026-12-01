@@ -18,6 +18,7 @@ import {
   useUpdateMemberRole,
 } from '../members-queries';
 import { roleLabels } from '../permissions';
+import { useWriteAccess } from '../../../offline/connectivity';
 
 const ROLES: BoardRole[] = ['owner', 'editor', 'viewer'];
 const ASSIGNABLE: AssignableRole[] = ['editor', 'viewer'];
@@ -91,10 +92,11 @@ function AddMemberForm({ boardId }: { boardId: string }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<AssignableRole>('editor');
 
+  const { canWrite } = useWriteAccess();
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = email.trim();
-    if (!trimmed) return;
+    if (!trimmed || !canWrite) return;
     add.mutate({ email: trimmed, role }, { onSuccess: () => setEmail('') });
   };
 
@@ -132,7 +134,7 @@ function AddMemberForm({ boardId }: { boardId: string }) {
           </select>
         </label>
         <div className="flex-1" />
-        <Button type="submit" disabled={add.isPending || !email.trim()}>
+        <Button type="submit" writes disabled={add.isPending || !email.trim()}>
           {add.isPending ? 'Добавляем…' : 'Добавить'}
         </Button>
       </div>
@@ -156,6 +158,7 @@ interface MemberRowProps {
 function MemberRow({ boardId, member, isMe, canManage, locked }: MemberRowProps) {
   const updateRole = useUpdateMemberRole(boardId);
   const remove = useRemoveMember(boardId);
+  const write = useWriteAccess();
   const error = updateRole.error ?? remove.error;
   const name = isMe ? `${member.name} (вы)` : member.name;
 
@@ -172,7 +175,8 @@ function MemberRow({ boardId, member, isMe, canManage, locked }: MemberRowProps)
             <select
               aria-label={`Роль участника ${member.name}`}
               value={member.role}
-              disabled={locked || updateRole.isPending}
+              disabled={locked || updateRole.isPending || !write.canWrite}
+              title={write.hint ?? undefined}
               onChange={(event) =>
                 updateRole.mutate({ userId: member.id, role: event.target.value as BoardRole })
               }
