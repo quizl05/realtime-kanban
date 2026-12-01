@@ -3,6 +3,7 @@ import fp from 'fastify-plugin';
 import { Server, type Socket } from 'socket.io';
 import { HttpError } from '../lib/http-error.js';
 import {
+  type BoardEvent,
   type BoardEventName,
   type BoardEventPayload,
   boardEventSchemas,
@@ -38,6 +39,11 @@ export interface Realtime {
   removeUserFromBoard(boardId: string, userId: string): Promise<void>;
   /** Доску удалили: все выходят из комнаты */
   closeBoard(boardId: string): Promise<void>;
+  /**
+   * Подписка на события доски внутри сервера (после коммита, вместе с рассылкой клиентам).
+   * Так коллаб-сервер узнаёт об удалении участников и карточек без опроса базы.
+   */
+  onEvent(listener: (event: BoardEvent) => void): () => void;
 }
 
 declare module 'fastify' {
@@ -80,6 +86,7 @@ async function realtimePlugin(app: FastifyInstance, opts: RealtimePluginOptions)
     serveClient: false,
   });
   const presence = opts.presence ?? new InMemoryPresenceStore();
+  const eventListeners = new Set<(event: BoardEvent) => void>();
 
   const broadcastPresence = async (boardId: string, except?: RealtimeSocket) => {
     const users = await presence.list(boardId);
@@ -193,6 +200,18 @@ async function realtimePlugin(app: FastifyInstance, opts: RealtimePluginOptions)
       }
       const room = io.to(boardRoom(payload.boardId));
       (room.emit as (event: string, payload: unknown) => boolean)(event, result.data);
+      for (const listener of eventListeners) {
+        try {
+          listener({ type: event, payload: result.data } as BoardEvent);
+        } catch (error) {
+          app.log.error({ err: error, event }, 'board event listener failed');
+        }
+      }
+    },
+
+    onEvent(listener) {
+      eventListeners.add(listener);
+      return () => eventListeners.delete(listener);
     },
 
     async removeUserFromBoard(boardId, userId) {

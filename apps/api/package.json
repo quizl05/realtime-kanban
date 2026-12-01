@@ -13,7 +13,9 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
+    "@hocuspocus/provider": "^4.9.0",
     "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
     "prisma": "7.10.1",
     "socket.io-client": "^4.8.4",
     "tsx": "^4.23.15",
@@ -24,6 +26,7 @@
     "@fastify/cors": "^11.4.3",
     "@fastify/jwt": "^10.2.9",
     "@fastify/rate-limit": "^11.3.0",
+    "@hocuspocus/server": "^4.9.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "argon2": "^0.45.2",
@@ -33,6 +36,8 @@
     "fractional-indexing": "^4.0.0",
     "ioredis": "^6.1.0",
     "socket.io": "^4.8.4",
+    "ws": "^8.23.1",
+    "yjs": "^13.6.33",
     "zod": "^4.6.7"
   }
 }

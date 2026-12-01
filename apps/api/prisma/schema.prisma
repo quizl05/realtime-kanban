@@ -1,9 +1,9 @@
 generator client {
-  provider             = "prisma-client"
-  output               = "../src/generated/prisma"
-  moduleFormat         = "esm"
-  importFileExtension  = "js"
-  runtime              = "nodejs"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
 }
 
 datasource db {
@@ -98,7 +98,19 @@ model Card {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  column Column @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  column   Column        @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  /// Описание карточки: живёт только в Yjs-документе, отдельного поля у карточки нет
+  document CardDocument?
 
   @@unique([columnId, position])
+}
+
+/// Состояние Yjs-документа описания карточки (Y.encodeStateAsUpdate).
+/// Пишет и читает только коллаб-сервер (Hocuspocus); удаляется вместе с карточкой.
+model CardDocument {
+  cardId    String   @id @db.Uuid
+  state     Bytes
+  updatedAt DateTime @updatedAt
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
 }

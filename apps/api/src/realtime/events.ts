@@ -38,6 +38,11 @@ export const boardEventSchemas = {
 export type BoardEventName = keyof typeof boardEventSchemas;
 export type BoardEventPayload<E extends BoardEventName> = z.infer<(typeof boardEventSchemas)[E]>;
 
+/** Событие вместе с именем: для подписчиков внутри сервера (коллаб-сервер) */
+export type BoardEvent = {
+  [E in BoardEventName]: { type: E; payload: BoardEventPayload<E> };
+}[BoardEventName];
+
 export const presenceUserSchema = z.object({ id: z.uuid(), name: z.string() });
 export type PresenceUser = z.infer<typeof presenceUserSchema>;
 

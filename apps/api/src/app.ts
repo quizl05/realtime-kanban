@@ -4,6 +4,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
+import collabPlugin, { type CollabOptions } from './collab/collab.plugin.js';
 import type { Env } from './config/env.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import boardsRoutes from './modules/boards/boards.routes.js';
@@ -19,13 +20,15 @@ import realtimePlugin from './realtime/realtime.plugin.js';
 export interface BuildAppOptions {
   env: Env;
   logger?: FastifyServerOptions['logger'];
+  /** Настройки коллаб-сервера; тесты укорачивают debounce и подменяют хранилище */
+  collab?: Partial<CollabOptions>;
 }
 
 /**
  * Собирает приложение без запуска сервера (main.ts слушает порт, тесты используют app.inject).
  * Body / query / params валидируются Zod-схемами из `schema` маршрута.
  */
-export function buildApp({ env, logger = false }: BuildAppOptions) {
+export function buildApp({ env, logger = false, collab = {} }: BuildAppOptions) {
   // trustProxy: за прокси request.ip берётся из X-Forwarded-For, иначе это адрес самого прокси
   const app = Fastify({ logger, trustProxy: env.TRUST_PROXY }).withTypeProvider<ZodTypeProvider>();
 
@@ -38,6 +41,7 @@ export function buildApp({ env, logger = false }: BuildAppOptions) {
   app.register(redisPlugin, { redisUrl: env.REDIS_URL });
   app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
   app.register(realtimePlugin, { webOrigin: env.WEB_ORIGIN });
+  app.register(collabPlugin, collab);
   app.register(rateLimitPlugin);
   app.register(healthPlugin);
   app.register(authRoutes, {
