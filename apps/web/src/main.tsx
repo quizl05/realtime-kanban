@@ -2,10 +2,11 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { apiClient, createRealtimeConnection } from './app/api-client';
+import { apiClient, createCollabProvider, createRealtimeConnection } from './app/api-client';
 import { createQueryClient } from './app/query-client';
 import { routes } from './app/routes';
 import { AuthProvider } from './auth/AuthProvider';
+import { CollabProviderFactory } from './features/card/collab-provider';
 import { RealtimeProvider } from './realtime/RealtimeProvider';
 import './styles/index.css';
 
@@ -20,7 +21,9 @@ createRoot(rootElement).render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={apiClient}>
         <RealtimeProvider createConnection={createRealtimeConnection}>
-          <RouterProvider router={router} />
+          <CollabProviderFactory create={createCollabProvider}>
+            <RouterProvider router={router} />
+          </CollabProviderFactory>
         </RealtimeProvider>
       </AuthProvider>
     </QueryClientProvider>

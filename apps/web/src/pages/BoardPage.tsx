@@ -4,6 +4,7 @@ import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { LoadingState, MessageState } from '../components/PageState';
+import { Toast } from '../components/Toast';
 import { useAuth } from '../auth/AuthProvider';
 import { UserMenu } from '../features/auth/UserMenu';
 import { BoardCanvas } from '../features/board/components/BoardCanvas';
@@ -16,6 +17,8 @@ import { canEditBoard, roleLabels } from '../features/board/permissions';
 import { presenceView } from '../features/board/presence';
 import { useBoard } from '../features/board/queries';
 import { useBoardRealtime } from '../features/board/use-board-realtime';
+import { CardPanel } from '../features/card/components/CardPanel';
+import { useCardPanel } from '../features/card/use-card-panel';
 import { useConnectionStatus } from '../realtime/RealtimeProvider';
 
 const linkClass = 'text-accent-700 underline-offset-[3px] hover:text-accent hover:underline';
@@ -41,10 +44,11 @@ export function BoardPage() {
   const { presence, setDragging } = useBoardRealtime(boardId);
   const connection = useConnectionStatus();
   const view = presenceView(presence, state.status === 'authenticated' ? state.user.id : null);
+  const panel = useCardPanel(board);
 
   let content;
   if (board) {
-    content = <BoardCanvas board={board} onDraggingChange={setDragging} />;
+    content = <BoardCanvas board={board} onDraggingChange={setDragging} onOpenCard={panel.open} />;
   } else if (query.isPending) {
     content = <LoadingState label="Загружаем доску…" />;
   } else if (isNotFound(query.error)) {
@@ -119,6 +123,18 @@ export function BoardPage() {
           returnFocusRef={membersButton}
         />
       )}
+      {board && panel.card && (
+        <CardPanel
+          key={panel.card.id}
+          boardId={board.id}
+          card={panel.card}
+          canEdit={canEditBoard(board.role)}
+          onClose={panel.close}
+          onGone={panel.gone}
+          returnFocusRef={panel.returnFocusRef}
+        />
+      )}
+      {panel.notice && <Toast message={panel.notice} onClose={panel.clearNotice} />}
     </div>
   );
 }

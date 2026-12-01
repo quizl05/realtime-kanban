@@ -15,8 +15,8 @@ import {
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useEffect, useRef, useState } from 'react';
 import type { BoardDetail, Card, ColumnWithCards } from '../../../api/types';
-import { Button } from '../../../components/Button';
 import { TitleForm } from '../../../components/TitleForm';
+import { Toast } from '../../../components/Toast';
 import { boardErrorMessage, moveErrorMessage } from '../error-message';
 import { findColumnId, planCardMove, relocateCard } from '../move-card';
 import { canEditBoard } from '../permissions';
@@ -34,9 +34,14 @@ interface BoardCanvasProps {
   board: BoardDetail;
   /** Начало и конец перетаскивания: пока карточку тащат, realtime-события откладываются */
   onDraggingChange?: (dragging: boolean) => void;
+  /** Открыть панель карточки */
+  onOpenCard?: (cardId: string, element: HTMLElement) => void;
 }
 
-export function BoardCanvas({ board, onDraggingChange }: BoardCanvasProps) {
+/** Сколько после конца перетаскивания клик по карточке ещё считается частью переноса */
+const CLICK_AFTER_DRAG_MS = 300;
+
+export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvasProps) {
   const canEdit = canEditBoard(board.role);
   const [moveError, setMoveError] = useState<string | null>(null);
   const move = useMoveCard(board.id, {
@@ -124,9 +129,17 @@ export function BoardCanvas({ board, onDraggingChange }: BoardCanvasProps) {
     });
   };
 
+  const lastDragEnd = useRef(0);
   const finish = () => {
     dragging.current = false;
+    lastDragEnd.current = Date.now();
     setActiveCard(null);
+  };
+
+  // Отпущенная после переноса кнопка мыши даёт click: это не открытие карточки
+  const openCard = (cardId: string, element: HTMLElement) => {
+    if (dragging.current || Date.now() - lastDragEnd.current < CLICK_AFTER_DRAG_MS) return;
+    onOpenCard?.(cardId, element);
   };
 
   const drop = ({ active, over }: DragEndEvent) => {
@@ -184,7 +197,13 @@ export function BoardCanvas({ board, onDraggingChange }: BoardCanvasProps) {
       <main className="flex-1 overflow-x-auto">
         <div className="relative flex w-max items-start px-6 pt-6 pb-40">
           {columns.map((column) => (
-            <BoardColumn key={column.id} boardId={board.id} column={column} canEdit={canEdit} />
+            <BoardColumn
+              key={column.id}
+              boardId={board.id}
+              column={column}
+              canEdit={canEdit}
+              onOpenCard={openCard}
+            />
           ))}
           {canEdit ? (
             <AddColumn boardId={board.id} first={board.columns.length === 0} />
@@ -198,17 +217,7 @@ export function BoardCanvas({ board, onDraggingChange }: BoardCanvasProps) {
 
       <DragOverlay>{activeCard && <CardPreview title={activeCard.title} />}</DragOverlay>
 
-      {moveError && (
-        <div
-          role="alert"
-          className="fixed bottom-6 left-1/2 z-20 flex w-[min(520px,calc(100%-32px))] -translate-x-1/2 items-start gap-3 rounded-group border border-danger/45 bg-surface px-4 py-3 text-sm text-danger-soft shadow-lg"
-        >
-          <p className="flex-1">{moveError}</p>
-          <Button variant="ghost" size="sm" onClick={() => setMoveError(null)}>
-            Закрыть
-          </Button>
-        </div>
-      )}
+      {moveError && <Toast message={moveError} onClose={() => setMoveError(null)} />}
     </DndContext>
   );
 }

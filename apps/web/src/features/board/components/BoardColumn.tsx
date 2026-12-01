@@ -15,6 +15,7 @@ interface BoardColumnProps {
   boardId: string;
   column: ColumnWithCards;
   canEdit: boolean;
+  onOpenCard?: (cardId: string, element: HTMLElement) => void;
 }
 
 function cardsQuestion(count: number): string {
@@ -22,7 +23,7 @@ function cardsQuestion(count: number): string {
   return `Удалить колонку вместе с карточками (${count})? Это действие нельзя отменить.`;
 }
 
-export function BoardColumn({ boardId, column, canEdit }: BoardColumnProps) {
+export function BoardColumn({ boardId, column, canEdit, onOpenCard }: BoardColumnProps) {
   const headingId = `column-${column.id}`;
   const [renaming, setRenaming] = useState(false);
   const rename = useRenameColumn(boardId);
@@ -104,7 +105,13 @@ export function BoardColumn({ boardId, column, canEdit }: BoardColumnProps) {
       >
         <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
           {column.cards.map((card) => (
-            <CardTile key={card.id} boardId={boardId} card={card} canEdit={canEdit} />
+            <CardTile
+              key={card.id}
+              boardId={boardId}
+              card={card}
+              canEdit={canEdit}
+              {...(onOpenCard ? { onOpen: onOpenCard } : {})}
+            />
           ))}
         </SortableContext>
         {column.cards.length === 0 && !canEdit && (

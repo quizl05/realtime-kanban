@@ -21,6 +21,8 @@ interface DialogProps {
    * но Safari не переводит фокус на кнопку по клику, и это может оказаться не та кнопка.
    */
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Широкое окно: для панели карточки с редактором */
+  wide?: boolean;
 }
 
 /**
@@ -28,7 +30,7 @@ interface DialogProps {
  * Escape и клик по фону закрывают, после закрытия фокус возвращается туда, где был.
  * Показывается, пока смонтировано: родитель решает, рендерить ли его.
  */
-export function Dialog({ title, onClose, children, returnFocusRef }: DialogProps) {
+export function Dialog({ title, onClose, children, returnFocusRef, wide = false }: DialogProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -74,7 +76,7 @@ export function Dialog({ title, onClose, children, returnFocusRef }: DialogProps
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        className="flex w-full max-w-[520px] animate-rise flex-col gap-5 rounded-card border border-divider bg-surface bg-linear-to-b from-accent-100 to-transparent p-6 text-ink shadow-lg focus:outline-none"
+        className={`flex w-full ${wide ? 'max-w-[760px]' : 'max-w-[520px]'} animate-rise flex-col gap-5 rounded-card border border-divider bg-surface bg-linear-to-b from-accent-100 to-transparent p-6 text-ink shadow-lg focus:outline-none`}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id={titleId} className="font-heading text-xl font-extrabold">

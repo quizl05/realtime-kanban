@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 import type { Card } from '../../../api/types';
 import { Button } from '../../../components/Button';
 import { ConfirmDelete } from '../../../components/ConfirmDelete';
@@ -16,9 +16,14 @@ interface CardTileProps {
   boardId: string;
   card: Card;
   canEdit: boolean;
+  /** Открыть панель карточки; element — куда вернуть фокус после закрытия */
+  onOpen?: (cardId: string, element: HTMLElement) => void;
 }
 
-export function CardTile({ boardId, card, canEdit }: CardTileProps) {
+/** Клики по кнопкам, полям и подтверждению внутри карточки панель не открывают */
+const INTERACTIVE = 'button, a, input, textarea, select, form, [role="group"]';
+
+export function CardTile({ boardId, card, canEdit, onOpen }: CardTileProps) {
   const [editing, setEditing] = useState(false);
   const rename = useRenameCard(boardId);
   const remove = useDeleteCard(boardId);
@@ -59,6 +64,11 @@ export function CardTile({ boardId, card, canEdit }: CardTileProps) {
     >
       <article
         aria-label={card.title}
+        data-card-id={card.id}
+        onClick={(event: MouseEvent<HTMLElement>) => {
+          if (editing || (event.target as HTMLElement).closest(INTERACTIVE)) return;
+          onOpen?.(card.id, event.currentTarget);
+        }}
         // Активатор переноса — сама карточка. Клавиши на вложенных кнопках и полях
         // перенос не запускают: dnd-kit сравнивает event.target с активатором
         {...(draggable
@@ -80,7 +90,18 @@ export function CardTile({ boardId, card, canEdit }: CardTileProps) {
           />
         ) : (
           <h3 className="text-[15px] leading-[1.3] font-semibold text-pretty break-words">
-            {card.title}
+            {/* Кнопка-название: открывает панель и с клавиатуры (Enter на самой карточке берёт её для переноса) */}
+            <button
+              type="button"
+              aria-label={`Открыть карточку «${card.title}»`}
+              onClick={(event) => {
+                const article = event.currentTarget.closest<HTMLElement>('article');
+                if (article) onOpen?.(card.id, article);
+              }}
+              className="cursor-pointer rounded-chip text-left hover:text-accent-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {card.title}
+            </button>
           </h3>
         )}
 

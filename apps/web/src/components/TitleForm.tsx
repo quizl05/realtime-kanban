@@ -42,6 +42,8 @@ export function TitleForm({
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape' && onCancel) {
       event.preventDefault();
+      // Escape отменяет только ввод, а не закрывает окно, в котором стоит форма
+      event.stopPropagation();
       onCancel();
     }
   };
