@@ -2,6 +2,7 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import { STATUS_CODES } from 'node:http';
+import { defaultErrorCode, type ErrorCode, HttpError } from '../lib/http-error.js';
 
 export interface ValidationIssue {
   path: string;
@@ -12,6 +13,8 @@ export interface ValidationIssue {
 export interface ErrorResponse {
   statusCode: number;
   error: string;
+  /** Машинный код причины (см. ErrorCode): по нему клиент различает отказы, не читая текст */
+  code: ErrorCode;
   message: string;
   details?: ValidationIssue[];
   path: string;
@@ -23,10 +26,12 @@ function errorBody(
   message: string,
   path: string,
   details?: ValidationIssue[],
+  code: ErrorCode = defaultErrorCode(statusCode),
 ): ErrorResponse {
   return {
     statusCode,
     error: STATUS_CODES[statusCode] ?? 'Error',
+    code,
     message,
     ...(details ? { details } : {}),
     path,
@@ -50,13 +55,18 @@ async function errorsPlugin(app: FastifyInstance): Promise<void> {
         path: toDotPath(issue.instancePath),
         message: issue.message ?? 'Invalid value',
       }));
-      return reply.status(400).send(errorBody(400, 'Validation failed', request.url, details));
+      return reply
+        .status(400)
+        .send(errorBody(400, 'Validation failed', request.url, details, 'VALIDATION_FAILED'));
     }
 
     // Ошибки Fastify с 4xx (битый JSON, слишком большое тело и т. п.) отдаём как есть
     if (isClientError(error)) {
       const statusCode = error.statusCode ?? 400;
-      return reply.status(statusCode).send(errorBody(statusCode, error.message, request.url));
+      const code = error instanceof HttpError ? error.errorCode : defaultErrorCode(statusCode);
+      return reply
+        .status(statusCode)
+        .send(errorBody(statusCode, error.message, request.url, undefined, code));
     }
 
     // Всё остальное — 500 без деталей наружу, стек только в лог

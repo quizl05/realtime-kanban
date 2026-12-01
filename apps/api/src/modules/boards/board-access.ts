@@ -14,7 +14,9 @@ export const READ_ROLES: readonly BoardRole[] = ['owner', 'editor', 'viewer'];
 export const WRITE_ROLES: readonly BoardRole[] = ['owner', 'editor'];
 export const OWNER_ROLES: readonly BoardRole[] = ['owner'];
 
-export const boardNotFound = () => new HttpError(404, 'Board not found');
+export const boardNotFound = () => new HttpError(404, 'Board not found', 'BOARD_NOT_FOUND');
+export const insufficientRole = (message = 'Insufficient board role') =>
+  new HttpError(403, message, 'INSUFFICIENT_ROLE');
 
 const boardIdParams = z.object({ boardId: z.uuid() });
 
@@ -34,7 +36,7 @@ export function requireBoardRole(allowed: readonly BoardRole[]) {
     });
 
     if (!member) throw boardNotFound();
-    if (!allowed.includes(member.role)) throw new HttpError(403, 'Insufficient board role');
+    if (!allowed.includes(member.role)) throw insufficientRole();
     request.boardRole = member.role;
   };
 }

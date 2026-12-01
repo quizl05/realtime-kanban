@@ -24,8 +24,9 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  memberships   BoardMember[]
-  refreshTokens RefreshToken[]
+  memberships       BoardMember[]
+  refreshTokens     RefreshToken[]
+  appliedOperations AppliedOperation[]
 }
 
 /// Refresh-токены: храним только SHA-256 хеш. При ротации старый токен отзывается,
@@ -57,6 +58,7 @@ model Board {
 
   members BoardMember[]
   columns Column[]
+  changes BoardChange[]
 }
 
 model BoardMember {
@@ -113,4 +115,46 @@ model CardDocument {
   updatedAt DateTime @updatedAt
 
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+}
+
+/// Журнал изменений доски: одна строка на каждую версию. Пишется только через recordChange
+/// в той же транзакции, что и само изменение, с версией из bumpVersion. Источник дельты
+/// (GET /boards/:boardId/changes) и основа audit log (Этап 5).
+model BoardChange {
+  id        String   @id @default(uuid()) @db.Uuid
+  boardId   String   @db.Uuid
+  /// Версия доски после изменения
+  version   Int
+  /// Имя realtime-события: card:moved, members:changed и т. п.
+  type      String
+  /// Карточка, колонка, доска или участник, к которому относится изменение
+  entityId  String   @db.Uuid
+  /// Кто сделал изменение. Без внешнего ключа: журнал переживает удаление пользователя
+  actorId   String   @db.Uuid
+  /// Ровно то событие, которое получили клиенты в комнате доски
+  payload   Json
+  createdAt DateTime @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, version])
+}
+
+/// Уже применённые операции (заголовок X-Op-Id): повтор возвращает сохранённый ответ,
+/// а не применяет изменение второй раз. Пишется в той же транзакции, что и изменение.
+model AppliedOperation {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  opId         String   @db.Uuid
+  /// Без внешнего ключа: повтор удаления доски тоже должен вернуть сохранённый ответ
+  boardId      String   @db.Uuid
+  /// HTTP-статус исходного ответа
+  status       Int
+  /// Тело исходного ответа; null для 204
+  responseBody Json?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, opId])
 }

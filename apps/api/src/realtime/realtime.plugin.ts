@@ -4,8 +4,6 @@ import { Server, type Socket } from 'socket.io';
 import { HttpError } from '../lib/http-error.js';
 import {
   type BoardEvent,
-  type BoardEventName,
-  type BoardEventPayload,
   boardEventSchemas,
   boardNotFoundAck,
   boardRefSchema,
@@ -33,8 +31,9 @@ export interface Realtime {
   /**
    * Отправляет событие всем сокетам в комнате доски. Вызывать только после коммита
    * транзакции: иначе клиент может получить изменение, которое потом откатится.
+   * Событие создаёт recordChange (он же пишет его в журнал), публикует runBoardWrite.
    */
-  publish<E extends BoardEventName>(event: E, payload: BoardEventPayload<E>): void;
+  publish(event: BoardEvent): void;
   /** Выводит все сокеты пользователя из комнаты доски и снимает его с присутствия */
   removeUserFromBoard(boardId: string, userId: string): Promise<void>;
   /** Доску удалили: все выходят из комнаты */
@@ -69,11 +68,6 @@ export function clientIdOf(request: FastifyRequest): string | null {
   if (typeof value !== 'string') return null;
   const id = value.trim();
   return id && id.length <= MAX_CLIENT_ID_LENGTH ? id : null;
-}
-
-/** Общие поля события об изменении: кто, с какой вкладки, какая теперь версия */
-export function changeMeta(request: FastifyRequest, boardId: string, version: number) {
-  return { boardId, version, actorId: request.user.sub, originClientId: clientIdOf(request) };
 }
 
 /**
@@ -191,20 +185,24 @@ async function realtimePlugin(app: FastifyInstance, opts: RealtimePluginOptions)
   });
 
   const realtime: Realtime = {
-    publish(event, payload) {
-      const result = boardEventSchemas[event].safeParse(payload);
+    publish(event) {
+      // Событие уже проверено схемой в recordChange; проверка здесь — последняя страховка
+      const result = boardEventSchemas[event.type].safeParse(event.payload);
       if (!result.success) {
         // Запись уже закоммичена, поэтому не роняем запрос: это ошибка в коде, а не у клиента
-        app.log.error({ event, issues: result.error.issues }, 'invalid realtime event payload');
+        app.log.error(
+          { event: event.type, issues: result.error.issues },
+          'invalid realtime event payload',
+        );
         return;
       }
-      const room = io.to(boardRoom(payload.boardId));
-      (room.emit as (event: string, payload: unknown) => boolean)(event, result.data);
+      const room = io.to(boardRoom(event.payload.boardId));
+      (room.emit as (name: string, payload: unknown) => boolean)(event.type, event.payload);
       for (const listener of eventListeners) {
         try {
-          listener({ type: event, payload: result.data } as BoardEvent);
+          listener(event);
         } catch (error) {
-          app.log.error({ err: error, event }, 'board event listener failed');
+          app.log.error({ err: error, event: event.type }, 'board event listener failed');
         }
       }
     },
