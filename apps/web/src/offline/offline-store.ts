@@ -5,6 +5,7 @@ import {
   persistQueryClientSubscribe,
 } from '@tanstack/react-query-persist-client';
 import type { PublicUser } from '../api/types';
+import type { QueuePersistence, QueueState } from './op-queue';
 import type { KeyValueStorage } from './storage';
 
 /**
@@ -18,6 +19,8 @@ const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const queryCacheKey = (userId: string) => `query-cache:${userId}`;
 const docsKey = (userId: string) => `ydocs:${userId}`;
+/** Очередь офлайн-операций пользователя */
+export const opQueueKey = (userId: string) => `op-queue:${userId}`;
 const LAST_USER_KEY = 'session:last-user';
 
 /** Имя базы y-indexeddb для описания карточки: своя у каждого пользователя */
@@ -49,7 +52,8 @@ export interface OfflineStoreOptions {
  * Всё, что приложение хранит на устройстве для офлайна:
  * - кэш TanStack Query (списки досок и доски) под ключом query-cache:<userId>;
  * - последний вошедший пользователь (id, email, имя) — чтобы открыть приложение без сети;
- * - реестр Yjs-документов описаний (сами документы лежат в базах y-indexeddb).
+ * - реестр Yjs-документов описаний (сами документы лежат в базах y-indexeddb);
+ * - очередь офлайн-операций (op-queue:<userId>).
  * Access-токен сюда не попадает никогда.
  */
 export class OfflineStore {
@@ -100,7 +104,7 @@ export class OfflineStore {
     userId: string,
   ): { restored: Promise<void>; stop: () => void } {
     this.#stopPersisting?.();
-    this.#cleared.delete(userId);
+    this.activateUser(userId);
     const persister = this.#persister(userId);
     const restored = persistQueryClientRestore({
       queryClient,
@@ -120,6 +124,40 @@ export class OfflineStore {
     };
     this.#stopPersisting = stop;
     return { restored, stop };
+  }
+
+  /** Пользователь снова вошёл: его данные можно сохранять */
+  activateUser(userId: string): void {
+    this.#cleared.delete(userId);
+  }
+
+  // ——— очередь операций ———
+
+  /** Хранилище очереди пользователя; после выхода запоздалые записи отбрасываются */
+  queuePersistence(userId: string): QueuePersistence {
+    const key = opQueueKey(userId);
+    return {
+      load: async (): Promise<QueueState> => {
+        try {
+          const raw = await this.#storage.getItem(key);
+          const value = raw ? (JSON.parse(raw) as Partial<QueueState>) : {};
+          return {
+            ops: Array.isArray(value.ops) ? value.ops : [],
+            notices: Array.isArray(value.notices) ? value.notices : [],
+          };
+        } catch {
+          return { ops: [], notices: [] };
+        }
+      },
+      save: async (state) => {
+        if (this.#cleared.has(userId)) return;
+        if (state.ops.length === 0 && state.notices.length === 0) {
+          await this.#storage.removeItem(key);
+        } else {
+          await this.#storage.setItem(key, JSON.stringify(state));
+        }
+      },
+    };
   }
 
   // ——— последний пользователь ———
@@ -212,7 +250,7 @@ export class OfflineStore {
     });
   }
 
-  /** Выход из аккаунта: весь офлайн-кэш пользователя, включая Yjs-документы */
+  /** Выход из аккаунта: весь офлайн-кэш пользователя, включая Yjs-документы и очередь */
   clearUser(userId: string): Promise<void> {
     this.#cleared.add(userId);
     this.#stopPersisting?.();
@@ -225,6 +263,7 @@ export class OfflineStore {
       );
       await this.#storage.removeItem(docsKey(userId));
       await this.#storage.removeItem(queryCacheKey(userId));
+      await this.#storage.removeItem(opQueueKey(userId));
       const last = await this.loadLastUser();
       if (last?.id === userId) await this.#storage.removeItem(LAST_USER_KEY);
     });

@@ -16,6 +16,11 @@ interface TitleFormProps {
   defaultValue?: string;
   placeholder?: string;
   error?: string | null;
+  /**
+   * Запись идёт через офлайн-очередь (колонки и карточки): форма работает и без соединения.
+   * Без него форма пишет через REST напрямую и офлайн недоступна (флаг canWrite).
+   */
+  offline?: boolean;
 }
 
 /**
@@ -31,6 +36,7 @@ export function TitleForm({
   defaultValue = '',
   placeholder,
   error,
+  offline = false,
 }: TitleFormProps) {
   const [value, setValue] = useState(defaultValue);
   const title = value.trim();
@@ -38,8 +44,8 @@ export function TitleForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // Enter в поле отправляет форму и без кнопки: офлайн тоже не пишем
-    if (title && !pending && canWrite) onSubmit(title);
+    // Enter в поле отправляет форму и без кнопки: прямую запись офлайн тоже не пускаем
+    if (title && !pending && (offline || canWrite)) onSubmit(title);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -65,7 +71,7 @@ export function TitleForm({
         className="rounded-control border border-divider bg-surface px-3 py-2 text-[15px] text-ink caret-accent transition-colors placeholder:text-neutral-500 hover:border-neutral-400 focus-visible:border-accent focus-visible:outline-none"
       />
       <div className="flex gap-2">
-        <Button type="submit" writes disabled={pending || !title}>
+        <Button type="submit" writes={!offline} disabled={pending || !title}>
           {pending ? 'Сохраняем…' : submitLabel}
         </Button>
         {onCancel && (

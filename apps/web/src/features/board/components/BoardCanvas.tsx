@@ -16,12 +16,9 @@ import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useEffect, useRef, useState } from 'react';
 import type { BoardDetail, Card, ColumnWithCards } from '../../../api/types';
 import { TitleForm } from '../../../components/TitleForm';
-import { Toast } from '../../../components/Toast';
-import { useWriteAccess } from '../../../offline/connectivity';
-import { boardErrorMessage, moveErrorMessage } from '../error-message';
 import { findColumnId, planCardMove, relocateCard } from '../move-card';
 import { canEditBoard } from '../permissions';
-import { useCreateColumn, useMoveCard } from '../queries';
+import { useBoardActions } from '../queries';
 import { BoardColumn } from './BoardColumn';
 import { CardPreview } from './CardTile';
 
@@ -32,7 +29,10 @@ const screenReaderInstructions = {
 
 /** Горизонтально прокручиваемая область с колонками доски и переносом карточек */
 interface BoardCanvasProps {
+  /** Доска с неотправленными операциями поверх серверного снимка */
   board: BoardDetail;
+  /** Карточки с неотправленным созданием или изменением */
+  pendingCards?: ReadonlySet<string>;
   /** Начало и конец перетаскивания: пока карточку тащат, realtime-события откладываются */
   onDraggingChange?: (dragging: boolean) => void;
   /** Открыть панель карточки */
@@ -42,14 +42,17 @@ interface BoardCanvasProps {
 /** Сколько после конца перетаскивания клик по карточке ещё считается частью переноса */
 const CLICK_AFTER_DRAG_MS = 300;
 
-export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvasProps) {
+const NO_PENDING: ReadonlySet<string> = new Set();
+
+export function BoardCanvas({
+  board,
+  pendingCards = NO_PENDING,
+  onDraggingChange,
+  onOpenCard,
+}: BoardCanvasProps) {
   const canEdit = canEditBoard(board.role);
-  // Без соединения перенос недоступен: он пишет через REST (очередь появится в Части B)
-  const { canWrite } = useWriteAccess();
-  const [moveError, setMoveError] = useState<string | null>(null);
-  const move = useMoveCard(board.id, {
-    onMoveError: (error) => setMoveError(moveErrorMessage(error)),
-  });
+  // Перенос, как и остальные записи колонок и карточек, идёт через офлайн-очередь
+  const actions = useBoardActions(board.id);
 
   // Пока карточку тащат, порядок живёт локально; в кэш он попадает при отпускании
   const [activeCard, setActiveCard] = useState<Card | null>(null);
@@ -107,7 +110,6 @@ export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvas
     if (!card) return;
     dragging.current = true;
     onDraggingChange?.(true);
-    setMoveError(null);
     setActiveCard(card);
     setDragColumns(board.columns);
   };
@@ -167,11 +169,11 @@ export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvas
     const plan = planCardMove(board.columns, cardId, columnId, toIndex);
     if (!plan) return setDragColumns(null);
     setDragColumns(final);
-    move.mutate(plan);
+    actions.moveCard(plan, cardTitle(cardId));
   };
 
   // О конце перетаскивания сообщаем уже после постановки переноса в очередь:
-  // отложенные события применятся, только когда очередь опустеет
+  // отложенные события применятся, только когда очередь доски опустеет
   const onDragEnd = (event: DragEndEvent) => {
     try {
       drop(event);
@@ -189,7 +191,7 @@ export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvas
   return (
     <DndContext
       // Viewer не может переносить: без сенсоров перетаскивание не начнётся
-      sensors={canEdit && canWrite ? sensors : []}
+      sensors={canEdit ? sensors : []}
       collisionDetection={closestCorners}
       accessibility={{ announcements, screenReaderInstructions }}
       onDragStart={onDragStart}
@@ -205,6 +207,7 @@ export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvas
               boardId={board.id}
               column={column}
               canEdit={canEdit}
+              pendingCards={pendingCards}
               onOpenCard={openCard}
             />
           ))}
@@ -219,15 +222,13 @@ export function BoardCanvas({ board, onDraggingChange, onOpenCard }: BoardCanvas
       </main>
 
       <DragOverlay>{activeCard && <CardPreview title={activeCard.title} />}</DragOverlay>
-
-      {moveError && <Toast message={moveError} onClose={() => setMoveError(null)} />}
     </DndContext>
   );
 }
 
 function AddColumn({ boardId, first }: { boardId: string; first: boolean }) {
   const [formKey, setFormKey] = useState(0);
-  const create = useCreateColumn(boardId);
+  const actions = useBoardActions(boardId);
 
   return (
     <section aria-label="Новая колонка" className="flex w-[300px] flex-none flex-col gap-3 px-5">
@@ -239,9 +240,12 @@ function AddColumn({ boardId, first }: { boardId: string; first: boolean }) {
         label="Название колонки"
         placeholder="Например, «В работе»"
         submitLabel="Добавить колонку"
-        pending={create.isPending}
-        error={create.isError ? boardErrorMessage(create.error) : null}
-        onSubmit={(title) => create.mutate(title, { onSuccess: () => setFormKey((k) => k + 1) })}
+        pending={false}
+        offline
+        onSubmit={(title) => {
+          actions.createColumn(title);
+          setFormKey((k) => k + 1);
+        }}
       />
     </section>
   );

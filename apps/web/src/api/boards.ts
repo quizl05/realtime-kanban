@@ -1,11 +1,10 @@
 import type { ApiClient } from './client';
 import type {
   AddMemberInput,
+  BoardChanges,
   BoardDetail,
   BoardRole,
   BoardSummary,
-  Card,
-  Column,
   Member,
   TitleInput,
 } from './types';
@@ -28,89 +27,21 @@ export function getBoard(
   return client.request<BoardDetail>(`/boards/${seg(boardId)}`, signal ? { signal } : {});
 }
 
-export function createColumn(
+/**
+ * Изменения доски после версии since (дельта для догона). 410 RESYNC_REQUIRED — журнал
+ * уже не покрывает этот промежуток, доску надо перечитать целиком.
+ * Записи колонок и карточек идут через офлайн-очередь (features/board/ops.ts).
+ */
+export function getChanges(
   client: ApiClient,
   boardId: string,
-  input: TitleInput,
-): Promise<Column> {
-  return client.request<Column>(`/boards/${seg(boardId)}/columns`, {
-    method: 'POST',
-    body: input,
-  });
-}
-
-export function renameColumn(
-  client: ApiClient,
-  boardId: string,
-  columnId: string,
-  input: TitleInput,
-): Promise<Column> {
-  return client.request<Column>(`/boards/${seg(boardId)}/columns/${seg(columnId)}`, {
-    method: 'PATCH',
-    body: input,
-  });
-}
-
-export async function deleteColumn(
-  client: ApiClient,
-  boardId: string,
-  columnId: string,
-): Promise<void> {
-  await client.request<null>(`/boards/${seg(boardId)}/columns/${seg(columnId)}`, {
-    method: 'DELETE',
-  });
-}
-
-export function createCard(
-  client: ApiClient,
-  boardId: string,
-  columnId: string,
-  input: TitleInput,
-): Promise<Card> {
-  return client.request<Card>(`/boards/${seg(boardId)}/columns/${seg(columnId)}/cards`, {
-    method: 'POST',
-    body: input,
-  });
-}
-
-export function renameCard(
-  client: ApiClient,
-  boardId: string,
-  cardId: string,
-  input: TitleInput,
-): Promise<Card> {
-  return client.request<Card>(`/boards/${seg(boardId)}/cards/${seg(cardId)}`, {
-    method: 'PATCH',
-    body: input,
-  });
-}
-
-export async function deleteCard(
-  client: ApiClient,
-  boardId: string,
-  cardId: string,
-): Promise<void> {
-  await client.request<null>(`/boards/${seg(boardId)}/cards/${seg(cardId)}`, {
-    method: 'DELETE',
-  });
-}
-
-export interface MoveCardInput {
-  columnId: string;
-  afterCardId: string | null;
-  beforeCardId: string | null;
-}
-
-export function moveCard(
-  client: ApiClient,
-  boardId: string,
-  cardId: string,
-  input: MoveCardInput,
-): Promise<Card> {
-  return client.request<Card>(`/boards/${seg(boardId)}/cards/${seg(cardId)}/move`, {
-    method: 'POST',
-    body: input,
-  });
+  since: number,
+  signal?: AbortSignal,
+): Promise<BoardChanges> {
+  return client.request<BoardChanges>(
+    `/boards/${seg(boardId)}/changes?since=${since}`,
+    signal ? { signal } : {},
+  );
 }
 
 export function listMembers(

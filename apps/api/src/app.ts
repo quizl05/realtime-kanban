@@ -36,11 +36,11 @@ export function buildApp({ env, logger = false, collab = {} }: BuildAppOptions) 
   app.setSerializerCompiler(serializerCompiler);
 
   app.register(errorsPlugin);
-  app.register(corsPlugin, { webOrigin: env.WEB_ORIGIN });
+  app.register(corsPlugin, { webOrigins: env.WEB_ORIGIN });
   app.register(prismaPlugin, { databaseUrl: env.DATABASE_URL });
   app.register(redisPlugin, { redisUrl: env.REDIS_URL });
   app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
-  app.register(realtimePlugin, { webOrigin: env.WEB_ORIGIN });
+  app.register(realtimePlugin, { webOrigins: env.WEB_ORIGIN });
   app.register(collabPlugin, collab);
   app.register(rateLimitPlugin);
   app.register(healthPlugin);

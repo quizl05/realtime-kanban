@@ -4,16 +4,16 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../../api/client';
-import type { BoardDetail, BoardRole, Card } from '../../api/types';
+import type { BoardChange, BoardDetail, BoardRole, Card } from '../../api/types';
 import { createQueryClient } from '../../app/query-client';
 import { AuthProvider } from '../../auth/AuthProvider';
-import type { ChangeMeta } from '../../realtime/events';
+import type { BoardEvent, ChangeMeta } from '../../realtime/events';
 import { RealtimeProvider } from '../../realtime/RealtimeProvider';
 import { API_URL, createFakeFetch, deferred, json, session, testUser } from '../../test/fake-api';
 import { boardDetail, boardSummaries, ids } from '../../test/fake-boards';
 import { createFakeRealtime } from '../../test/fake-realtime';
 import { renderApp } from '../../test/render-app';
-import { boardKeys, useBoard, useMoveCard } from './queries';
+import { boardKeys, useBoard } from './queries';
 import { useBoardRealtime } from './use-board-realtime';
 
 const BOARD_PATH = `/boards/${ids.board}`;
@@ -36,12 +36,33 @@ const card = (id: string, columnId: string, title: string, position: string): Ca
   position,
 });
 
+/** Строка журнала (дельта) из события */
+const change = (event: BoardEvent): BoardChange => ({
+  version: event.payload.version,
+  type: event.type,
+  entityId: '',
+  actorId: event.payload.actorId,
+  createdAt: new Date(0).toISOString(),
+  payload: event.payload as unknown as Record<string, unknown>,
+});
+
+/** Ответ GET /changes по журналу событий */
+function deltaResponse(journal: BoardEvent[], since: number) {
+  return json(200, {
+    currentVersion: journal.at(-1)?.payload.version ?? 5,
+    changes: journal.filter((e) => e.payload.version > since).map(change),
+    hasMore: false,
+  });
+}
+
 /** Доска версии 5 открыта, сокет подключён и зашёл в комнату */
-async function openBoard(role: BoardRole = 'owner') {
+async function openBoard(role: BoardRole = 'owner', journal: BoardEvent[] = []) {
   let removed = false;
-  const api = createFakeFetch(({ method, path }) => {
+  const api = createFakeFetch(({ method, path, query }) => {
     if (path === '/auth/refresh') return json(200, session('token'));
     if (method === 'GET' && path === BOARD_PATH) return json(200, boardDetail(role));
+    if (method === 'GET' && path === `${BOARD_PATH}/changes`)
+      return deltaResponse(journal, Number(query.get('since')));
     if (method === 'GET' && path === '/boards')
       return json(200, removed ? boardSummaries.slice(1) : boardSummaries);
     if (method === 'GET' && path === `${BOARD_PATH}/members`) return json(200, []);
@@ -155,14 +176,16 @@ describe('realtime на странице доски', () => {
     expect(api.count('GET', BOARD_PATH)).toBe(1);
   });
 
-  it('свои события не применяет повторно, но учитывает их версию', async () => {
+  it('своё событие ничего не дублирует и сдвигает версию', async () => {
     const { api, realtime } = await openBoard();
 
-    await realtime.emit('card:created', {
+    // Своё изменение уже в кэше (по ответу REST): событие о нём не создаёт вторую копию
+    await realtime.emit('card:updated', {
       ...meta(6, 'this-tab', testUser.id),
-      card: card(NEW_CARD, ids.doing, 'Моя карточка', 'a0'),
+      card: card(ids.auth, ids.todo, 'Авторизация', 'a0'),
     });
-    expect(screen.queryByRole('article', { name: 'Моя карточка' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('article', { name: 'Авторизация' })).toHaveLength(1);
+    expect(screen.getByText('Синхронизировано · v.6')).toBeInTheDocument();
 
     // Следующее чужое событие идёт по порядку: перезагрузки нет
     await realtime.emit('card:deleted', { ...meta(7), cardId: ids.crud });
@@ -170,27 +193,49 @@ describe('realtime на странице доски', () => {
     expect(api.count('GET', BOARD_PATH)).toBe(1);
   });
 
-  it('дубликат пропускает, а при разрыве версий перезагружает доску', async () => {
-    const { api, realtime } = await openBoard();
+  it('дубликат пропускает, а при разрыве версий догоняет по дельте без перезагрузки', async () => {
+    const journal: BoardEvent[] = [
+      {
+        type: 'card:updated',
+        payload: { ...meta(6), card: card(ids.crud, ids.todo, 'Пропущенное', 'a1') },
+      },
+      { type: 'card:deleted', payload: { ...meta(7), cardId: ids.auth } },
+    ];
+    const { api, realtime } = await openBoard('owner', journal);
 
     await realtime.emit('card:deleted', { ...meta(5), cardId: ids.auth });
     expect(screen.getByRole('article', { name: 'Авторизация' })).toBeInTheDocument();
-    expect(api.count('GET', BOARD_PATH)).toBe(1);
 
     // Версия 6 потерялась
     await realtime.emit('card:deleted', { ...meta(7), cardId: ids.auth });
-    await waitFor(() => expect(api.count('GET', BOARD_PATH)).toBe(2));
+    expect(await screen.findByRole('article', { name: 'Пропущенное' })).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: 'Авторизация' })).not.toBeInTheDocument();
+    expect(screen.getByText('Синхронизировано · v.7')).toBeInTheDocument();
+    expect(api.requests.find((r) => r.path.endsWith('/changes'))?.query.get('since')).toBe('5');
+    expect(api.count('GET', BOARD_PATH)).toBe(1);
   });
 
-  it('после переподключения заходит в комнату снова и догоняет пропущенное', async () => {
-    const { api, realtime } = await openBoard();
+  it('после переподключения заходит в комнату снова и догоняет пропущенное по дельте', async () => {
+    const missed: BoardEvent[] = [
+      { type: 'card:deleted', payload: { ...meta(6), cardId: ids.crud } },
+      {
+        type: 'column:updated',
+        payload: {
+          ...meta(7),
+          column: { id: ids.doing, boardId: ids.board, title: 'Готово', position: 'a1' },
+        },
+      },
+    ];
+    const { api, realtime } = await openBoard('owner', missed);
 
     await realtime.disconnect();
     realtime.setAck(() => ({ ok: true, version: 7, presence: [] }));
     await realtime.connect();
 
     expect(realtime.joins).toEqual([ids.board, ids.board]);
-    await waitFor(() => expect(api.count('GET', BOARD_PATH)).toBe(2));
+    expect(await screen.findByRole('region', { name: 'Готово' })).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: 'CRUD досок' })).not.toBeInTheDocument();
+    expect(api.count('GET', BOARD_PATH)).toBe(1);
   });
 
   it('если пользователя удалили из доски, уводит на /boards с сообщением', async () => {
@@ -230,14 +275,12 @@ describe('realtime на странице доски', () => {
   });
 });
 
-describe('realtime и перетаскивание', () => {
-  /** Хуки страницы доски без разметки: доска, перенос и подписка */
+describe('realtime, перетаскивание и очередь', () => {
+  /** Хуки доски без разметки: доска и подписка (очереди нет) */
   async function setup() {
-    const moveResponse = deferred<Response>();
     const api = createFakeFetch(({ method, path }) => {
       if (path === '/auth/refresh') return json(200, session('token'));
       if (method === 'GET' && path === BOARD_PATH) return json(200, boardDetail());
-      if (method === 'POST' && path.endsWith('/move')) return moveResponse.promise;
       return json(404, {});
     });
     const realtime = createFakeRealtime();
@@ -254,51 +297,15 @@ describe('realtime и перетаскивание', () => {
       </QueryClientProvider>
     );
     const { result } = renderHook(
-      () => ({
-        board: useBoard(ids.board),
-        move: useMoveCard(ids.board),
-        live: useBoardRealtime(ids.board),
-      }),
+      () => ({ board: useBoard(ids.board), live: useBoardRealtime(ids.board) }),
       { wrapper },
     );
     await waitFor(() => expect(result.current.board.data).toBeDefined());
     await realtime.connect();
     const cached = () => queryClient.getQueryData<BoardDetail>(boardKeys.detail(ids.board));
     const order = () => cached()?.columns.map((c) => c.cards.map((x) => x.title));
-    return { api, realtime, result, moveResponse, cached, order };
+    return { api, realtime, result, cached, order };
   }
-
-  it('пока в очереди есть перенос, события ждут и применяются после', async () => {
-    const { api, realtime, result, moveResponse, cached, order } = await setup();
-
-    act(() =>
-      result.current.move.mutate({
-        cardId: ids.auth,
-        columnId: ids.doing,
-        afterCardId: null,
-        beforeCardId: null,
-      }),
-    );
-    await waitFor(() => expect(order()).toEqual([['CRUD досок'], ['Авторизация']]));
-
-    // Пока ждём ответа: чужая карточка (v6) и событие о нашем же переносе (v7)
-    await realtime.emit('card:created', {
-      ...meta(6),
-      card: card(NEW_CARD, ids.todo, 'Чужая', 'a2'),
-    });
-    await realtime.emit('card:moved', {
-      ...meta(7, 'this-tab', testUser.id),
-      card: card(ids.auth, ids.doing, 'Авторизация', 'a0'),
-    });
-    // Ничего не применилось и не выдернуло оптимистичное состояние
-    expect(order()).toEqual([['CRUD досок'], ['Авторизация']]);
-    expect(cached()?.version).toBe(5);
-
-    moveResponse.resolve(json(200, card(ids.auth, ids.doing, 'Авторизация', 'a0')));
-    await waitFor(() => expect(cached()?.version).toBe(7));
-    expect(order()).toEqual([['CRUD досок', 'Чужая'], ['Авторизация']]);
-    expect(api.count('GET', BOARD_PATH)).toBe(1);
-  });
 
   it('пока карточку тащат, события ждут конца перетаскивания', async () => {
     const { realtime, result, cached, order } = await setup();
@@ -310,5 +317,60 @@ describe('realtime и перетаскивание', () => {
     act(() => result.current.live.setDragging(false));
     await waitFor(() => expect(order()).toEqual([['Авторизация'], []]));
     expect(cached()?.version).toBe(6);
+  });
+
+  it('пока очередь отправляется, события ждут; потом догон по дельте и события по порядку', async () => {
+    const response = deferred<Response>();
+    const journal: BoardEvent[] = [
+      {
+        type: 'card:created',
+        payload: { ...meta(6), card: card(NEW_COLUMN, ids.todo, 'Чужая', 'a2') },
+      },
+    ];
+    const api = createFakeFetch(({ method, path, query }) => {
+      if (path === '/auth/refresh') return json(200, session('token'));
+      if (method === 'GET' && path === BOARD_PATH) return json(200, boardDetail());
+      if (method === 'POST' && path.endsWith('/cards')) return response.promise;
+      if (method === 'GET' && path.endsWith('/changes'))
+        return deltaResponse(journal, Number(query.get('since')));
+      return json(404, {});
+    });
+    const realtime = createFakeRealtime();
+    realtime.setAck(() => ({ ok: true, version: 5, presence: [] }));
+    const { queryClient } = renderApp(BOARD_PATH, api.fetch, realtime);
+    await screen.findByRole('article', { name: 'Авторизация' });
+    await realtime.connect();
+    const cached = () => queryClient.getQueryData<BoardDetail>(boardKeys.detail(ids.board));
+
+    const doing = screen.getByRole('region', { name: 'В работе' });
+    fireEvent.click(within(doing).getByRole('button', { name: /Добавить карточку/ }));
+    fireEvent.change(within(doing).getByLabelText('Название новой карточки'), {
+      target: { value: 'Моя' },
+    });
+    fireEvent.click(within(doing).getByRole('button', { name: 'Добавить' }));
+    expect(within(doing).getByRole('article', { name: 'Моя' })).toBeInTheDocument();
+    expect(screen.getByText('Отправка…')).toBeInTheDocument();
+    await waitFor(() => expect(api.requests.some((r) => r.path.endsWith('/cards'))).toBe(true));
+    const sent = api.requests.find((r) => r.path.endsWith('/cards'));
+    const mine = card((sent?.body as { id: string }).id, ids.doing, 'Моя', 'a0');
+    journal.push({
+      type: 'card:created',
+      payload: { ...meta(7, 'this-tab', testUser.id), card: mine },
+    });
+
+    // Пока запрос в пути: чужая карточка (v6) и событие о нашей же (v7) ждут
+    for (const event of journal) await realtime.emit(event.type, event.payload as never);
+    expect(cached()?.version).toBe(5);
+    expect(screen.queryByRole('article', { name: 'Чужая' })).not.toBeInTheDocument();
+
+    response.resolve(json(201, mine));
+
+    // Очередь опустела → дельта с версии 5 → обе версии, карточка одна, без перезагрузки
+    await waitFor(() => expect(cached()?.version).toBe(7));
+    expect(screen.getByRole('article', { name: 'Чужая' })).toBeInTheDocument();
+    expect(within(doing).getAllByRole('article', { name: 'Моя' })).toHaveLength(1);
+    expect(screen.getByText('Синхронизировано · v.7')).toBeInTheDocument();
+    expect(api.requests.find((r) => r.path.endsWith('/changes'))?.query.get('since')).toBe('5');
+    expect(api.count('GET', BOARD_PATH)).toBe(1);
   });
 });

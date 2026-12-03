@@ -23,22 +23,6 @@ export function boardErrorMessage(error: unknown): string {
   }
 }
 
-/** Почему не удалось перенести карточку и что стало с ней на экране */
-export function moveErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError))
-    return 'Не удалось перенести карточку: сервер недоступен. Карточка вернулась на место.';
-  switch (error.status) {
-    case 403:
-      return 'У вас нет прав на изменение этой доски, карточка вернулась на место.';
-    case 404:
-      return 'Карточку или колонку уже удалили. Загрузили актуальную доску.';
-    case 409:
-      return 'Пока вы переносили карточку, доску изменили. Загрузили актуальный порядок, попробуйте ещё раз.';
-    default:
-      return 'Не удалось перенести карточку, она вернулась на место. Попробуйте ещё раз.';
-  }
-}
-
 /** Ошибка добавления участника */
 export function addMemberErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {

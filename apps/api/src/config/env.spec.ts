@@ -15,7 +15,7 @@ describe('validateEnv', () => {
       HOST: '127.0.0.1',
       PORT: 3000,
       TRUST_PROXY: false,
-      WEB_ORIGIN: 'http://localhost:5173',
+      WEB_ORIGIN: ['http://localhost:5173'],
       REFRESH_TOKEN_TTL_DAYS: 30,
       AUTH_RATE_LIMIT_MAX: 10,
     });
@@ -32,10 +32,23 @@ describe('validateEnv', () => {
   });
 
   it('приводит WEB_ORIGIN к origin и отклоняет не-http адреса', () => {
-    expect(validateEnv({ ...valid, WEB_ORIGIN: 'https://kanban.example.com/' }).WEB_ORIGIN).toBe(
-      'https://kanban.example.com',
+    expect(validateEnv({ ...valid, WEB_ORIGIN: 'https://kanban.example.com/' }).WEB_ORIGIN).toEqual(
+      ['https://kanban.example.com'],
     );
     expect(() => validateEnv({ ...valid, WEB_ORIGIN: 'ftp://example.com' })).toThrow(/WEB_ORIGIN/);
+  });
+
+  it('WEB_ORIGIN — список через запятую: пробелы и повторы убираются, мусор отклоняется', () => {
+    expect(
+      validateEnv({
+        ...valid,
+        WEB_ORIGIN: ' http://localhost:5173 , http://localhost:4173/,http://localhost:5173 ',
+      }).WEB_ORIGIN,
+    ).toEqual(['http://localhost:5173', 'http://localhost:4173']);
+    expect(() => validateEnv({ ...valid, WEB_ORIGIN: 'http://localhost:5173,not-a-url' })).toThrow(
+      /WEB_ORIGIN/,
+    );
+    expect(() => validateEnv({ ...valid, WEB_ORIGIN: ' , ' })).toThrow(/WEB_ORIGIN/);
   });
 
   it('принимает HOST из окружения', () => {

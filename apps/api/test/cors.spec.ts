@@ -4,10 +4,12 @@ import { loadEnv } from '../src/config/env.js';
 
 describe('CORS', () => {
   const webOrigin = 'http://web.test:5173';
+  // vite preview для проверки офлайн-загрузки (pnpm preview:offline)
+  const previewOrigin = 'http://web.test:4173';
   let app: App;
 
   beforeAll(async () => {
-    app = buildApp({ env: { ...loadEnv(), WEB_ORIGIN: webOrigin } });
+    app = buildApp({ env: { ...loadEnv(), WEB_ORIGIN: [webOrigin, previewOrigin] } });
     await app.ready();
   });
 
@@ -22,7 +24,7 @@ describe('CORS', () => {
       headers: {
         origin,
         'access-control-request-method': method,
-        'access-control-request-headers': 'authorization,content-type',
+        'access-control-request-headers': 'authorization,content-type,x-client-id,x-op-id',
       },
     });
 
@@ -33,9 +35,19 @@ describe('CORS', () => {
     expect(res.headers['access-control-allow-origin']).toBe(webOrigin);
     expect(res.headers['access-control-allow-credentials']).toBe('true');
     expect(res.headers['access-control-allow-methods']).toContain('PATCH');
-    expect(String(res.headers['access-control-allow-headers']).toLowerCase()).toContain(
-      'authorization',
-    );
+    const allowed = String(res.headers['access-control-allow-headers']).toLowerCase();
+    // X-Op-Id нужен офлайн-очереди: без него браузер не отправит ни одну её операцию
+    for (const header of ['authorization', 'content-type', 'x-client-id', 'x-op-id']) {
+      expect(allowed).toContain(header);
+    }
+  });
+
+  it('разрешает каждый origin из списка WEB_ORIGIN', async () => {
+    const res = await preflight(previewOrigin, 'POST');
+
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe(previewOrigin);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
   });
 
   it('добавляет заголовки и к обычным ответам', async () => {

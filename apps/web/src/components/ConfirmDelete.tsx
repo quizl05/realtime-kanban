@@ -15,6 +15,8 @@ interface ConfirmDeleteProps {
   /** Вид кнопки до подтверждения */
   triggerVariant?: 'ghost' | 'secondary';
   disabled?: boolean;
+  /** Удаление идёт через офлайн-очередь: доступно и без соединения */
+  offline?: boolean;
 }
 
 /** Кнопка «Удалить», которая сначала спрашивает подтверждение прямо на месте */
@@ -27,13 +29,14 @@ export function ConfirmDelete({
   confirmText = 'Да, удалить',
   triggerVariant = 'ghost',
   disabled = false,
+  offline = false,
 }: ConfirmDeleteProps) {
   const [asking, setAsking] = useState(false);
 
   if (!asking) {
     return (
       <Button
-        writes
+        writes={!offline}
         variant={triggerVariant}
         size="sm"
         aria-label={label}
@@ -53,7 +56,7 @@ export function ConfirmDelete({
     >
       <p className="text-[13px] text-danger-soft">{question}</p>
       <div className="flex gap-2">
-        <Button variant="danger" size="sm" writes onClick={onConfirm} disabled={pending}>
+        <Button variant="danger" size="sm" writes={!offline} onClick={onConfirm} disabled={pending}>
           {pending ? 'Подождите…' : confirmText}
         </Button>
         <Button

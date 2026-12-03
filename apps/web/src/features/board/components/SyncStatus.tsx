@@ -5,7 +5,7 @@ const variants = {
     pill: 'border-divider text-ink',
     dot: 'bg-accent shadow-[0_0_10px_var(--color-accent)]',
   },
-  syncing: {
+  sending: {
     pill: 'border-divider text-ink',
     dot: 'bg-accent-400 shadow-[0_0_10px_var(--color-accent-400)]',
   },
@@ -31,11 +31,11 @@ function labelOf(state: SyncState): string {
   switch (state.kind) {
     case 'synced':
       return `Синхронизировано · v.${state.version}`;
-    case 'syncing':
-      return 'Синхронизация…';
+    case 'sending':
+      return 'Отправка…';
     case 'offline':
       return state.queued > 0
-        ? `Нет соединения · ${state.queued} в очереди`
+        ? `Нет соединения (изменения сохраняются на устройстве) · в очереди: ${state.queued}`
         : 'Нет соединения (изменения сохраняются на устройстве)';
     case 'connecting':
       return 'Подключение…';

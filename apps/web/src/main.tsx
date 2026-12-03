@@ -11,8 +11,13 @@ import { ConnectivityProvider } from './offline/connectivity';
 import { OfflineCacheSync } from './offline/OfflineCacheSync';
 import { OfflineStore } from './offline/offline-store';
 import { OfflineStoreProvider } from './offline/OfflineProvider';
+import { OpQueueProvider } from './offline/OpQueueProvider';
+import { createPwaUpdater } from './pwa/pwa-update';
+import { PwaUpdateNotice } from './pwa/UpdateNotice';
 import { deleteIndexedDb, indexedDbStorage } from './offline/storage';
 import { RealtimeProvider } from './realtime/RealtimeProvider';
+// Шрифт Archivo с собственного origin: попадает в предкэш, внешних запросов нет
+import '@fontsource-variable/archivo';
 import './styles/index.css';
 
 const rootElement = document.getElementById('root');
@@ -25,6 +30,8 @@ const offlineStore = new OfflineStore({
   deleteDatabase: deleteIndexedDb,
 });
 const collabSettings = { url: collabUrl(API_URL) };
+// Service worker только в production-сборке: в pnpm dev он мешал бы разработке
+const pwaUpdater = import.meta.env.PROD ? createPwaUpdater() : null;
 
 createRoot(rootElement).render(
   <StrictMode>
@@ -34,9 +41,12 @@ createRoot(rootElement).render(
           <OfflineCacheSync>
             <RealtimeProvider createConnection={createRealtimeConnection}>
               <ConnectivityProvider>
-                <CollabSettingsProvider settings={collabSettings}>
-                  <RouterProvider router={router} />
-                </CollabSettingsProvider>
+                <OpQueueProvider>
+                  <CollabSettingsProvider settings={collabSettings}>
+                    <RouterProvider router={router} />
+                  </CollabSettingsProvider>
+                  {pwaUpdater && <PwaUpdateNotice updater={pwaUpdater} />}
+                </OpQueueProvider>
               </ConnectivityProvider>
             </RealtimeProvider>
           </OfflineCacheSync>

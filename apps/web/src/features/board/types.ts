@@ -17,9 +17,10 @@ export interface Presence {
 
 export type SyncState =
   | { kind: 'synced'; version: number }
-  | { kind: 'syncing' }
+  /** Есть соединение, очередь операций доски отправляется */
+  | { kind: 'sending' }
+  /** Нет соединения; queued — сколько операций доски ждут отправки */
   | { kind: 'offline'; queued: number }
-  // Статус realtime-соединения (Этап 2); полноценная синхронизация офлайн — Этап 4
   | { kind: 'connecting' }
   | { kind: 'connected' }
   | { kind: 'reconnecting' };

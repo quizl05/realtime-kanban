@@ -25,6 +25,8 @@ export interface RegisterInput extends LoginInput {
 export interface ErrorResponse {
   statusCode: number;
   error: string;
+  /** Машинный код причины (ErrorCode в apps/api/src/lib/http-error.ts) */
+  code?: string;
   message: string;
   details?: { path: string; message: string }[];
   path: string;
@@ -89,4 +91,24 @@ export type AssignableRole = Exclude<BoardRole, 'owner'>;
 export interface AddMemberInput {
   email: string;
   role: AssignableRole;
+}
+
+// — Журнал изменений (GET /boards/:boardId/changes, Этап 4) —
+
+/** Строка журнала: payload — то же событие, что приходит в сокет */
+export interface BoardChange {
+  version: number;
+  type: string;
+  entityId: string;
+  actorId: string;
+  createdAt: string;
+  payload: Record<string, unknown>;
+}
+
+export interface BoardChanges {
+  currentVersion: number;
+  /** По возрастанию версии, не больше 500 за запрос */
+  changes: BoardChange[];
+  /** Есть ещё: повторить запрос с версией последнего изменения */
+  hasMore: boolean;
 }

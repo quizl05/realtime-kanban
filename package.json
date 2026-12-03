@@ -17,7 +17,8 @@
     "db:migrate": "pnpm --filter @kanban/api db:migrate",
     "db:generate": "pnpm --filter @kanban/api db:generate",
     "dev:api": "pnpm --filter @kanban/api dev",
-    "dev:web": "pnpm --filter @kanban/web dev"
+    "dev:web": "pnpm --filter @kanban/web dev",
+    "preview:offline": "pnpm --filter @kanban/web preview:offline"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

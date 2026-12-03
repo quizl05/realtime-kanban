@@ -11,7 +11,7 @@ import { useAuth } from '../auth/AuthProvider';
 import type { ConnectionStatus } from '../realtime/connection';
 import { useConnectionStatus } from '../realtime/RealtimeProvider';
 
-/** Подсказка на кнопках, которые пишут через REST, пока соединения нет */
+/** Подсказка на кнопках, которые пишут через REST напрямую (доски, участники), пока соединения нет */
 export const OFFLINE_WRITE_HINT = 'Нет соединения, изменения станут доступны после подключения';
 
 function subscribeOnline(notify: () => void) {
@@ -48,8 +48,8 @@ export interface ConnectivityInput {
  * Итоговый статус из трёх источников. Браузер бывает «онлайн» без доступа к API,
  * поэтому одного navigator.onLine мало: потерянный сокет тоже значит «до API не достучаться».
  *
- * canWrite — единственный флаг, по которому отключаются записи через REST (Часть B заменит
- * это очередью операций).
+ * canWrite — единственный флаг, по которому отключаются прямые записи через REST: доски
+ * и участники. Колонки и карточки пишутся через офлайн-очередь и от него не зависят.
  */
 export function deriveConnectivity({ online, offlineOnly, socket, card }: ConnectivityInput) {
   if (!online || offlineOnly) return { status: 'offline' as const, canWrite: false };
@@ -97,7 +97,7 @@ export function useConnectivity(): ConnectivityValue {
   return useContext(ConnectivityContext);
 }
 
-/** Можно ли сейчас писать через REST; если нет — почему (для подсказки на кнопке) */
+/** Можно ли сейчас писать через REST напрямую (доски, участники); если нет — почему */
 export function useWriteAccess(): { canWrite: boolean; hint: string | null } {
   const { canWrite } = useConnectivity();
   return { canWrite, hint: canWrite ? null : OFFLINE_WRITE_HINT };

@@ -4,10 +4,8 @@ import { type MouseEvent, useState } from 'react';
 import type { Card } from '../../../api/types';
 import { Button } from '../../../components/Button';
 import { ConfirmDelete } from '../../../components/ConfirmDelete';
-import { FormError } from '../../../components/FormError';
 import { TitleForm } from '../../../components/TitleForm';
-import { boardErrorMessage } from '../error-message';
-import { useDeleteCard, useRenameCard } from '../queries';
+import { useBoardActions } from '../queries';
 
 const cardSurface =
   'flex flex-col gap-2.5 rounded-card border border-divider bg-surface bg-linear-to-b from-accent-100/40 to-transparent p-4';
@@ -16,6 +14,8 @@ interface CardTileProps {
   boardId: string;
   card: Card;
   canEdit: boolean;
+  /** Создание или изменение ещё не отправлено на сервер */
+  pending?: boolean;
   /** Открыть панель карточки; element — куда вернуть фокус после закрытия */
   onOpen?: (cardId: string, element: HTMLElement) => void;
 }
@@ -23,10 +23,9 @@ interface CardTileProps {
 /** Клики по кнопкам, полям и подтверждению внутри карточки панель не открывают */
 const INTERACTIVE = 'button, a, input, textarea, select, form, [role="group"]';
 
-export function CardTile({ boardId, card, canEdit, onOpen }: CardTileProps) {
+export function CardTile({ boardId, card, canEdit, pending = false, onOpen }: CardTileProps) {
   const [editing, setEditing] = useState(false);
-  const rename = useRenameCard(boardId);
-  const remove = useDeleteCard(boardId);
+  const actions = useBoardActions(boardId);
 
   // Во время редактирования перенос выключен, чтобы выделение текста в поле не тащило карточку
   const draggable = canEdit && !editing;
@@ -44,14 +43,11 @@ export function CardTile({ boardId, card, canEdit, onOpen }: CardTileProps) {
     attributes: { roleDescription: 'перетаскиваемая карточка' },
   });
 
-  const closeEditor = () => {
-    rename.reset();
-    setEditing(false);
-  };
+  const closeEditor = () => setEditing(false);
 
   const onRename = (title: string) => {
-    if (title === card.title) return closeEditor();
-    rename.mutate({ cardId: card.id, title }, { onSuccess: closeEditor });
+    if (title !== card.title) actions.renameCard(card, title);
+    closeEditor();
   };
 
   return (
@@ -78,13 +74,22 @@ export function CardTile({ boardId, card, canEdit, onOpen }: CardTileProps) {
           draggable ? 'cursor-grab touch-manipulation active:cursor-grabbing' : ''
         }`}
       >
+        {pending && (
+          // Едва заметная отметка: изменение ещё не дошло до сервера
+          <span
+            role="img"
+            aria-label="Не отправлено на сервер"
+            title="Изменение ещё не отправлено на сервер"
+            className="absolute top-2.5 right-2.5 size-1.5 rounded-full bg-accent-400 opacity-70"
+          />
+        )}
         {editing ? (
           <TitleForm
             label="Название карточки"
             submitLabel="Сохранить"
             defaultValue={card.title}
-            pending={rename.isPending}
-            error={rename.isError ? boardErrorMessage(rename.error) : null}
+            pending={false}
+            offline
             onSubmit={onRename}
             onCancel={closeEditor}
           />
@@ -108,7 +113,6 @@ export function CardTile({ boardId, card, canEdit, onOpen }: CardTileProps) {
         {canEdit && !editing && (
           <div className="-mx-1 -mb-1 flex flex-wrap items-center gap-1">
             <Button
-              writes
               variant="ghost"
               size="sm"
               aria-label={`Изменить карточку «${card.title}»`}
@@ -119,12 +123,12 @@ export function CardTile({ boardId, card, canEdit, onOpen }: CardTileProps) {
             <ConfirmDelete
               label={`Удалить карточку «${card.title}»`}
               question="Удалить карточку? Это действие нельзя отменить."
-              pending={remove.isPending}
-              onConfirm={() => remove.mutate(card.id)}
+              pending={false}
+              offline
+              onConfirm={() => actions.deleteCard(card)}
             />
           </div>
         )}
-        {remove.isError && <FormError message={boardErrorMessage(remove.error)} />}
       </article>
     </div>
   );

@@ -45,8 +45,9 @@
   --color-danger: #ff6a50;
   --color-danger-soft: #ffb4a6;
 
-  --font-heading: 'Archivo', system-ui, sans-serif;
-  --font-body: 'Archivo', system-ui, sans-serif;
+  /* Самохостинг через @fontsource-variable/archivo (подключён в main.tsx) */
+  --font-heading: 'Archivo Variable', system-ui, sans-serif;
+  --font-body: 'Archivo Variable', system-ui, sans-serif;
 
   --radius-chip: 6px;
   --radius-segment: 7px;

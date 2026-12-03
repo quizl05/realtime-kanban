@@ -4,10 +4,8 @@ import { useState } from 'react';
 import type { ColumnWithCards } from '../../../api/types';
 import { Button } from '../../../components/Button';
 import { ConfirmDelete } from '../../../components/ConfirmDelete';
-import { FormError } from '../../../components/FormError';
 import { TitleForm } from '../../../components/TitleForm';
-import { boardErrorMessage } from '../error-message';
-import { useDeleteColumn, useRenameColumn } from '../queries';
+import { useBoardActions } from '../queries';
 import { AddCard } from './AddCard';
 import { CardTile } from './CardTile';
 
@@ -15,6 +13,8 @@ interface BoardColumnProps {
   boardId: string;
   column: ColumnWithCards;
   canEdit: boolean;
+  /** Карточки с неотправленным созданием или изменением */
+  pendingCards?: ReadonlySet<string>;
   onOpenCard?: (cardId: string, element: HTMLElement) => void;
 }
 
@@ -23,23 +23,25 @@ function cardsQuestion(count: number): string {
   return `Удалить колонку вместе с карточками (${count})? Это действие нельзя отменить.`;
 }
 
-export function BoardColumn({ boardId, column, canEdit, onOpenCard }: BoardColumnProps) {
+export function BoardColumn({
+  boardId,
+  column,
+  canEdit,
+  pendingCards,
+  onOpenCard,
+}: BoardColumnProps) {
   const headingId = `column-${column.id}`;
   const [renaming, setRenaming] = useState(false);
-  const rename = useRenameColumn(boardId);
-  const remove = useDeleteColumn(boardId);
+  const actions = useBoardActions(boardId);
   // Колонка тоже цель переноса: так карточку можно бросить в пустую колонку или под последнюю
   const { setNodeRef: setDropRef, isOver } = useDroppable({ id: column.id, disabled: !canEdit });
   const cardIds = column.cards.map((card) => card.id);
 
-  const closeEditor = () => {
-    rename.reset();
-    setRenaming(false);
-  };
+  const closeEditor = () => setRenaming(false);
 
   const onRename = (title: string) => {
-    if (title === column.title) return closeEditor();
-    rename.mutate({ columnId: column.id, title }, { onSuccess: closeEditor });
+    if (title !== column.title) actions.renameColumn(column, title);
+    closeEditor();
   };
 
   return (
@@ -58,8 +60,8 @@ export function BoardColumn({ boardId, column, canEdit, onOpenCard }: BoardColum
               label="Название колонки"
               submitLabel="Сохранить"
               defaultValue={column.title}
-              pending={rename.isPending}
-              error={rename.isError ? boardErrorMessage(rename.error) : null}
+              pending={false}
+              offline
               onSubmit={onRename}
               onCancel={closeEditor}
             />
@@ -79,7 +81,6 @@ export function BoardColumn({ boardId, column, canEdit, onOpenCard }: BoardColum
         {canEdit && !renaming && (
           <div className="-mx-1 flex flex-wrap items-center gap-1">
             <Button
-              writes
               variant="ghost"
               size="sm"
               aria-label={`Переименовать колонку «${column.title}»`}
@@ -90,12 +91,12 @@ export function BoardColumn({ boardId, column, canEdit, onOpenCard }: BoardColum
             <ConfirmDelete
               label={`Удалить колонку «${column.title}»`}
               question={cardsQuestion(column.cards.length)}
-              pending={remove.isPending}
-              onConfirm={() => remove.mutate(column.id)}
+              pending={false}
+              offline
+              onConfirm={() => actions.deleteColumn(column)}
             />
           </div>
         )}
-        {remove.isError && <FormError message={boardErrorMessage(remove.error)} />}
       </div>
 
       <div
@@ -111,6 +112,7 @@ export function BoardColumn({ boardId, column, canEdit, onOpenCard }: BoardColum
               boardId={boardId}
               card={card}
               canEdit={canEdit}
+              pending={pendingCards?.has(card.id) ?? false}
               {...(onOpenCard ? { onOpen: onOpenCard } : {})}
             />
           ))}

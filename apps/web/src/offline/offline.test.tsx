@@ -99,6 +99,10 @@ describe('«нет сети» против 401 при /auth/refresh', () => {
     expect(within(list).getByText('Портфолио')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/boards');
     expect(screen.getByText(testUser.name)).toBeInTheDocument();
+    // Создание доски пишет через REST напрямую: офлайн недоступно
+    const create = screen.getByRole('button', { name: 'Создать доску' });
+    expect(create).toHaveAttribute('aria-disabled', 'true');
+    expect(create).toHaveAttribute('title', OFFLINE_WRITE_HINT);
 
     // Доска тоже из кэша, интерфейс в режиме «нет соединения»
     fireEvent.click(within(list).getByRole('link', { name: /Портфолио/ }));
@@ -106,9 +110,10 @@ describe('«нет сети» против 401 при /auth/refresh', () => {
     expect(
       screen.getByText('Нет соединения (изменения сохраняются на устройстве)'),
     ).toBeInTheDocument();
-    const add = screen.getByRole('button', { name: 'Добавить колонку' });
-    expect(add).toHaveAttribute('aria-disabled', 'true');
-    expect(add).toHaveAttribute('title', OFFLINE_WRITE_HINT);
+    // Колонки и карточки идут через офлайн-очередь: доступны и без сети
+    expect(screen.getByRole('button', { name: 'Добавить колонку' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
   });
 
   it('без сети и без сохранённого пользователя — экран входа', async () => {
@@ -217,11 +222,13 @@ describe('офлайн-кэш и выход', () => {
   });
 });
 
-describe('запись через REST без соединения', () => {
+describe('запись без соединения', () => {
   async function openBoardOnline() {
     const api = createFakeFetch(({ method, path }) => {
       if (path === '/auth/refresh') return json(200, session('token'));
       if (method === 'GET' && path === BOARD_PATH) return json(200, boardDetail('owner'));
+      if (method === 'GET' && path === `${BOARD_PATH}/members`)
+        return json(200, [{ ...testUser, role: 'owner' }]);
       return json(201, {});
     });
     const realtime = createFakeRealtime();
@@ -230,7 +237,7 @@ describe('запись через REST без соединения', () => {
     return { api, ...app };
   }
 
-  const writeButtons = () => [
+  const queueButtons = () => [
     screen.getByRole('button', { name: 'Добавить колонку' }),
     screen.getByRole('button', { name: 'Добавить карточку в колонку «Бэклог»' }),
     screen.getByRole('button', { name: 'Переименовать колонку «Бэклог»' }),
@@ -238,35 +245,51 @@ describe('запись через REST без соединения', () => {
     screen.getByRole('button', { name: 'Удалить карточку «Авторизация»' }),
   ];
 
-  it('без сети кнопки записи недоступны с подсказкой, данные читаются; с сетью снова доступны', async () => {
-    const { api } = await openBoardOnline();
-    for (const button of writeButtons()) expect(button).not.toHaveAttribute('aria-disabled');
+  async function openMembers() {
+    fireEvent.click(screen.getByRole('button', { name: 'Участники' }));
+    const dialog = await screen.findByRole('dialog', { name: /Участники/ });
+    fireEvent.change(within(dialog).getByLabelText('Email пользователя'), {
+      target: { value: 'boris@example.com' },
+    });
+    return dialog;
+  }
 
+  it('без сети доски и участники недоступны с подсказкой, а колонки и карточки работают через очередь', async () => {
+    const { api } = await openBoardOnline();
     setBrowserOnline(false);
 
     expect(
       screen.getByText('Нет соединения (изменения сохраняются на устройстве)'),
     ).toBeInTheDocument();
-    for (const button of writeButtons()) {
-      expect(button).toHaveAttribute('aria-disabled', 'true');
-      expect(button).toHaveAttribute('title', OFFLINE_WRITE_HINT);
-    }
-    // Enter в поле тоже ничего не отправляет
-    fireEvent.change(screen.getByLabelText('Название колонки'), { target: { value: 'Офлайн' } });
-    fireEvent.submit(screen.getByLabelText('Название колонки').closest('form') as HTMLFormElement);
+    for (const button of queueButtons()) expect(button).not.toHaveAttribute('aria-disabled');
+
+    // Участники пишут через REST напрямую: без сети нельзя
+    const dialog = await openMembers();
+    const add = within(dialog).getByRole('button', { name: 'Добавить' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toHaveAttribute('title', OFFLINE_WRITE_HINT);
+    fireEvent.submit(within(dialog).getByRole('form', { name: 'Добавить участника' }));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    // Карточка, удалённая офлайн, сразу пропадает и ждёт отправки в очереди
     fireEvent.click(screen.getByRole('button', { name: 'Удалить карточку «Авторизация»' }));
-    expect(screen.queryByRole('button', { name: 'Да, удалить' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Да, удалить' }));
+    expect(screen.queryByRole('article', { name: 'Авторизация' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Нет соединения (изменения сохраняются на устройстве) · в очереди: 1'),
+    ).toBeInTheDocument();
     expect(api.requests.filter((r) => r.method !== 'GET' && r.path !== '/auth/refresh')).toEqual(
       [],
     );
-    // Доска по-прежнему видна
-    expect(screen.getByRole('article', { name: 'CRUD досок' })).toBeInTheDocument();
 
     setBrowserOnline(true);
-    for (const button of writeButtons()) expect(button).not.toHaveAttribute('aria-disabled');
+    await waitFor(() => expect(api.requests.filter((r) => r.method === 'DELETE')).toHaveLength(1));
+    expect(
+      within(await openMembers()).getByRole('button', { name: 'Добавить' }),
+    ).not.toHaveAttribute('aria-disabled');
   });
 
-  it('браузер «онлайн», но сокет потерян: запись тоже недоступна, статус «Переподключение…»', async () => {
+  it('браузер «онлайн», но сокет потерян: участники недоступны, статус «Переподключение…»', async () => {
     const { realtime } = await openBoardOnline();
     await realtime.connect();
     expect(screen.getByText('Синхронизировано · v.5')).toBeInTheDocument();
@@ -274,7 +297,9 @@ describe('запись через REST без соединения', () => {
     await realtime.disconnect();
 
     expect(screen.getByText('Переподключение…')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Добавить колонку' })).toHaveAttribute(
+    for (const button of queueButtons()) expect(button).not.toHaveAttribute('aria-disabled');
+    const dialog = await openMembers();
+    expect(within(dialog).getByRole('button', { name: 'Добавить' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );

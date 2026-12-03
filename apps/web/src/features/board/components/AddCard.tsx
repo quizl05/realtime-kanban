@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../../components/Button';
 import { TitleForm } from '../../../components/TitleForm';
-import { boardErrorMessage } from '../error-message';
-import { useCreateCard } from '../queries';
+import { useBoardActions } from '../queries';
 
 interface AddCardProps {
   boardId: string;
@@ -14,17 +13,13 @@ interface AddCardProps {
 export function AddCard({ boardId, columnId, columnTitle }: AddCardProps) {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
-  const create = useCreateCard(boardId);
+  const actions = useBoardActions(boardId);
 
-  const close = () => {
-    create.reset();
-    setOpen(false);
-  };
+  const close = () => setOpen(false);
 
   if (!open) {
     return (
       <Button
-        writes
         variant="ghost"
         aria-label={`Добавить карточку в колонку «${columnTitle}»`}
         onClick={() => setOpen(true)}
@@ -40,12 +35,13 @@ export function AddCard({ boardId, columnId, columnTitle }: AddCardProps) {
       key={formKey}
       label="Название новой карточки"
       submitLabel="Добавить"
-      pending={create.isPending}
-      error={create.isError ? boardErrorMessage(create.error) : null}
+      pending={false}
+      offline
       onCancel={close}
-      onSubmit={(title) =>
-        create.mutate({ columnId, title }, { onSuccess: () => setFormKey((key) => key + 1) })
-      }
+      onSubmit={(title) => {
+        actions.createCard(columnId, title);
+        setFormKey((key) => key + 1);
+      }}
     />
   );
 }

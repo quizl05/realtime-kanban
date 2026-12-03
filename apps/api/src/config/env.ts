@@ -10,11 +10,21 @@ export const envSchema = z.object({
   TRUST_PROXY: z.stringbool().default(false),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
-  // Origin фронтенда для CORS (запросы с cookie): схема, хост и порт, без пути
+  // Origin'ы фронтенда для CORS (запросы с cookie): схема, хост и порт, без пути.
+  // Несколько — через запятую (dev-сервер 5173 и vite preview 4173); одно значение тоже годится
   WEB_ORIGIN: z
-    .url({ protocol: /^https?$/ })
-    .transform((value) => new URL(value).origin)
-    .default('http://localhost:5173'),
+    .string()
+    .default('http://localhost:5173')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    )
+    .pipe(
+      z.array(z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin)).min(1),
+    )
+    .transform((origins) => [...new Set(origins)]),
   // Секрет подписи access-токенов (HS256): не короче 32 символов
   JWT_SECRET: z.string().min(32),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),

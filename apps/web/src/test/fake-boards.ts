@@ -43,6 +43,13 @@ export function boardDetail(role: BoardRole = 'owner'): BoardDetail {
   };
 }
 
+/** Пустая дельта: с версии since ничего не менялось */
+export const noChanges = (version = 5) => ({
+  currentVersion: version,
+  changes: [],
+  hasMore: false,
+});
+
 export const ids = {
   board: BOARD_ID,
   todo: TODO,

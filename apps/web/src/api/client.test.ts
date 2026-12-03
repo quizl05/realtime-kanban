@@ -99,7 +99,8 @@ describe('ApiClient', () => {
       }),
     ).rejects.toMatchObject({ status: 401, message: 'Invalid email or password' });
 
-    expect(api.requests).toEqual([
+    expect(api.requests).toHaveLength(1);
+    expect(api.requests).toMatchObject([
       {
         method: 'POST',
         path: '/auth/login',

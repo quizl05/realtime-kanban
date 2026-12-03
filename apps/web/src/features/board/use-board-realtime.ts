@@ -1,27 +1,43 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import * as boardsApi from '../../api/boards';
+import { ApiError } from '../../api/client';
 import type { BoardDetail, BoardSummary } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
+import { useOfflineStore } from '../../offline/OfflineProvider';
+import { useOpQueue } from '../../offline/OpQueueProvider';
 import { BOARD_EVENT_NAMES, type BoardEvent, type PresenceUser } from '../../realtime/events';
 import { useRealtime } from '../../realtime/RealtimeProvider';
-import { useOfflineStore } from '../../offline/OfflineProvider';
 import { applyBoardEvent, classifyVersion } from './apply-event';
 import { forgetBoard, membersKey } from './members-queries';
-import { boardKeys, moveCardKey } from './queries';
+import { boardKeys } from './queries';
 
 /** Состояние страницы /boards, с которым на неё уводят при потере доступа */
 export interface BoardsNotice {
   notice: string;
 }
 
+interface Handlers {
+  /** Изменение (событие или строка дельты) → снимок; 'gap' — пропущены версии */
+  apply: (event: BoardEvent) => 'applied' | 'stale' | 'gap' | 'none';
+  flush: () => void;
+  requestCatchUp: () => void;
+  lost: (notice: string) => void;
+}
+
 /**
- * Подписка на realtime-события доски: join при открытии, leave при уходе,
- * точечное применение событий к кэшу TanStack Query.
+ * Realtime и догон доски: join при открытии, leave при уходе, изменения — в серверный снимок
+ * доски в кэше TanStack Query строго по порядку версий.
  *
- * Пока идёт перетаскивание или в очереди переносов есть незавершённые запросы, события
- * копятся и применяются после: иначе они перемешались бы с оптимистичным состоянием
- * и выдернули бы карточку из-под курсора.
+ * - Пока карточку тащат, очередь операций доски не пуста или идёт догон, события копятся
+ *   и применяются после: так они не перемешиваются с отправкой очереди.
+ * - Догон: когда очередь доски опустела (и после разрыва версий или переподключения) —
+ *   GET /boards/:boardId/changes?since=<версия снимка>, страницами, пока hasMore.
+ *   410 RESYNC_REQUIRED или расхождение версий — доска перечитывается целиком.
+ * - Изменения применяются идемпотентно (создание с существующим id заменяет, удаление
+ *   отсутствующего ничего не делает), поэтому свои изменения, уже учтённые по ответу
+ *   REST, ничего не дублируют, а версия снимка остаётся точной.
  */
 export function useBoardRealtime(boardId: string) {
   const connection = useRealtime();
@@ -29,6 +45,7 @@ export function useBoardRealtime(boardId: string) {
   const navigate = useNavigate();
   const { client, state } = useAuth();
   const offline = useOfflineStore();
+  const queue = useOpQueue();
   const meId = state.status === 'authenticated' ? state.user.id : null;
 
   const [presence, setPresence] = useState<PresenceUser[]>([]);
@@ -36,32 +53,28 @@ export function useBoardRealtime(boardId: string) {
   const deferred = useRef<BoardEvent[]>([]);
   /** Самая свежая версия, о которой сообщил сервер (ack join и события) */
   const knownVersion = useRef(0);
+  const catchingUp = useRef(false);
+  /** Догон нужен, но сейчас занято (очередь, перетаскивание): запустится, как освободится */
+  const catchUpWanted = useRef(false);
+  /** Полная перезагрузка, отложенная до конца отправки очереди и перетаскивания */
+  const reloadDeferred = useRef(false);
+  /**
+   * До какой версии уже пытались догнать после загрузки доски: если сервер отдал доску старее
+   * известной версии, догоняем один раз, а не по кругу (перезагрузка → снова старая → …)
+   */
+  const resyncTarget = useRef(0);
+  const mounted = useRef(true);
 
-  // Обработчики живут в ref: подписки создаются один раз на соединение и доску,
-  // а читают всегда свежие meId, navigate и clientId
-  const handlers = useRef<{
-    handle: (event: BoardEvent) => void;
-    flush: () => void;
-    lost: (notice: string) => void;
-  }>({
-    handle: () => undefined,
-    flush: () => undefined,
-    lost: () => undefined,
-  });
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
   const key = boardKeys.detail(boardId);
 
-  const busy = () =>
-    dragging.current || queryClient.isMutating({ mutationKey: moveCardKey(boardId) }) > 0;
+  const queuedOps = () =>
+    queueRef.current?.getSnapshot().ops.filter((op) => op.boardId === boardId).length ?? 0;
+  const busy = () => dragging.current || queuedOps() > 0 || catchingUp.current;
 
-  /** До какой версии уже запрошена перезагрузка: не перезагружаемся повторно ради той же цели */
-  const reloadTarget = useRef(0);
-  /** Перезагрузка, отложенная до конца переноса: иначе ответ затёр бы оптимистичное состояние */
-  const reloadDeferred = useRef(false);
-
-  /** Перечитать доску, чтобы получить версию не ниже target (0 — просто перечитать) */
-  const reload = (target = 0) => {
-    if (target > 0 && reloadTarget.current >= target) return;
-    reloadTarget.current = Math.max(reloadTarget.current, target);
+  /** Перечитать доску целиком (после отправки очереди и перетаскивания) */
+  const reload = () => {
     if (busy()) {
       reloadDeferred.current = true;
       return;
@@ -81,7 +94,16 @@ export function useBoardRealtime(boardId: string) {
     });
   };
 
-  handlers.current.handle = (event) => {
+  // Обработчики живут в ref: подписки создаются один раз на соединение и доску,
+  // а читают всегда свежие meId, navigate и clientId
+  const handlers = useRef<Handlers>({
+    apply: () => 'none',
+    flush: () => undefined,
+    requestCatchUp: () => undefined,
+    lost: () => undefined,
+  });
+
+  handlers.current.apply = (event) => {
     const { payload } = event;
     const own = payload.originClientId === client.clientId;
     knownVersion.current = Math.max(knownVersion.current, payload.version);
@@ -90,32 +112,30 @@ export function useBoardRealtime(boardId: string) {
 
     // Потеря доступа важнее версии: уходим, даже если доска ещё не загрузилась
     if (event.type === 'board:deleted' && !own) {
-      return leaveBoard(`${named('Доску')} удалили.`);
+      leaveBoard(`${named('Доску')} удалили.`);
+      return 'none';
     }
     if (event.type === 'members:changed') {
       void queryClient.invalidateQueries({ queryKey: membersKey(boardId) });
       const { change, member } = event.payload;
       if (change === 'removed' && member.id === meId && !own) {
-        return leaveBoard(
+        leaveBoard(
           payload.actorId === meId
             ? `${named('Вы покинули доску')} в другой вкладке.`
             : `${named('Вас удалили из доски')}.`,
         );
+        return 'none';
       }
     }
 
-    if (!board) return;
+    if (!board) return 'none';
     const order = classifyVersion(board.version, payload.version);
-    if (order === 'stale') return;
-    if (order === 'gap') return reload(payload.version);
+    if (order !== 'apply') return order;
 
-    // Своё изменение уже в кэше (ответ HTTP или оптимистичное обновление): двигаем только версию
-    queryClient.setQueryData<BoardDetail>(
-      key,
-      own ? { ...board, version: payload.version } : applyBoardEvent(board, event, meId),
-    );
+    // Своё изменение тоже применяем: оно идемпотентно (по ответу REST уже в снимке),
+    // а без него более раннее чужое изменение той же сущности осталось бы последним
+    queryClient.setQueryData<BoardDetail>(key, applyBoardEvent(board, event, meId));
 
-    if (own) return;
     if (event.type === 'board:updated') {
       const { title: newTitle } = event.payload.board;
       queryClient.setQueryData<BoardSummary[]>(boardKeys.list(), (boards) =>
@@ -128,25 +148,105 @@ export function useBoardRealtime(boardId: string) {
         boards?.map((b) => (b.id === boardId ? { ...b, role } : b)),
       );
     }
+    return 'applied';
+  };
+
+  const runCatchUp = async () => {
+    catchingUp.current = true;
+    const fullReload = () => {
+      // Перечитанная доска не должна снова запускать догон к той же версии
+      resyncTarget.current = Math.max(resyncTarget.current, knownVersion.current);
+      void queryClient.invalidateQueries({ queryKey: key });
+    };
+    try {
+      for (;;) {
+        const board = queryClient.getQueryData<BoardDetail>(key);
+        if (!board) return;
+        const delta = await boardsApi.getChanges(client, boardId, board.version);
+        if (!mounted.current) return;
+        for (const change of delta.changes) {
+          const result = handlers.current.apply({
+            type: change.type,
+            payload: change.payload,
+          } as unknown as BoardEvent);
+          // Версии в дельте не подряд: верить снимку нельзя
+          if (result === 'gap') return fullReload();
+        }
+        if (delta.hasMore) continue;
+        const after = queryClient.getQueryData<BoardDetail>(key);
+        if (after && after.version !== delta.currentVersion) fullReload();
+        return;
+      }
+    } catch (error) {
+      if (error instanceof ApiError) {
+        // Журнал уже не покрывает промежуток: перечитываем доску целиком
+        if (error.status === 410 || error.body?.code === 'RESYNC_REQUIRED') fullReload();
+        // Доступа нет: GET доски ответит 404, и страница покажет это
+        else if (error.status === 404) fullReload();
+      }
+      // Сеть: догоним при следующем подключении или опустевшей очереди
+    } finally {
+      catchingUp.current = false;
+      handlers.current.flush();
+    }
+  };
+
+  handlers.current.requestCatchUp = () => {
+    catchUpWanted.current = true;
+    handlers.current.flush();
   };
 
   handlers.current.lost = (notice) => leaveBoard(notice);
 
   handlers.current.flush = () => {
     if (busy()) return;
-    for (const event of deferred.current.splice(0)) handlers.current.handle(event);
+    // Сначала догон по дельте, потом события, пришедшие за это время
+    if (catchUpWanted.current) {
+      catchUpWanted.current = false;
+      void runCatchUp();
+      return;
+    }
+    for (const event of deferred.current.splice(0)) {
+      if (handlers.current.apply(event) === 'gap') {
+        catchUpWanted.current = true;
+        // Остальные события догон покроет сам
+        deferred.current = [];
+        return handlers.current.flush();
+      }
+    }
     if (reloadDeferred.current) {
       reloadDeferred.current = false;
-      void queryClient.invalidateQueries({ queryKey: key });
+      reload();
     }
   };
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // Очередь доски опустела (операции отправлены или отклонены): догоняем сервер
+  useEffect(() => {
+    if (!queue) return;
+    let previous = queuedOps();
+    return queue.subscribe(() => {
+      const current = queuedOps();
+      const drained = previous > 0 && current === 0;
+      previous = current;
+      if (drained) handlers.current.requestCatchUp();
+      else handlers.current.flush();
+    });
+    // queuedOps читает queue и boardId через ref и замыкание этого эффекта
+  }, [queue, boardId]);
 
   useEffect(() => {
     if (!connection) return;
     let active = true;
     knownVersion.current = 0;
-    reloadTarget.current = 0;
     reloadDeferred.current = false;
+    resyncTarget.current = 0;
 
     const receive = (event: BoardEvent) => {
       if (event.payload.boardId !== boardId) return;
@@ -163,7 +263,6 @@ export function useBoardRealtime(boardId: string) {
         return; // таймаут: при следующем подключении попробуем снова
       }
       if (!active) return;
-      // Доступа нет (удалили, пока были офлайн): страница узнает это из GET и покажет 404
       // Сервер не пускает в комнату: доступа больше нет (например, удалили, пока были офлайн)
       if (!ack.ok) {
         return ack.error.code === 'NOT_FOUND'
@@ -173,8 +272,8 @@ export function useBoardRealtime(boardId: string) {
       setPresence(ack.presence);
       knownVersion.current = Math.max(knownVersion.current, ack.version);
       const board = queryClient.getQueryData<BoardDetail>(key);
-      // Пока были отключены, могли пропустить события
-      if (board && board.version < ack.version) reload(ack.version);
+      // Пока были отключены, могли пропустить изменения: догоняем по дельте
+      if (board && board.version < ack.version) handlers.current.requestCatchUp();
     };
 
     const subscriptions = [
@@ -185,15 +284,18 @@ export function useBoardRealtime(boardId: string) {
       connection.subscribe('presence:update', (update) => {
         if (update.boardId === boardId) setPresence(update.users);
       }),
-      // Очередь переносов опустела: применяем отложенное
-      queryClient.getMutationCache().subscribe(() => handlers.current.flush()),
       // Доска пришла с сервера старее, чем уже известная версия (события пришли до загрузки)
       queryClient.getQueryCache().subscribe((cacheEvent) => {
         if (cacheEvent.type !== 'updated' || cacheEvent.action.type !== 'success') return;
+        // Свои записи в кэш (события, дельта, ответы очереди) — не загрузка с сервера
+        if (cacheEvent.action.manual) return;
         const { queryKey } = cacheEvent.query;
         if (JSON.stringify(queryKey) !== JSON.stringify(key)) return;
         const data = cacheEvent.query.state.data as BoardDetail | undefined;
-        if (data && data.version < knownVersion.current) reload(knownVersion.current);
+        if (!data || data.version >= knownVersion.current) return;
+        if (resyncTarget.current >= knownVersion.current) return;
+        resyncTarget.current = knownVersion.current;
+        handlers.current.requestCatchUp();
       }),
     ];
     if (connection.status() === 'connected') void join();

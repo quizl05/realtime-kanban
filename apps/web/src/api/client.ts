@@ -18,6 +18,8 @@ export interface RequestOptions {
   /** false — не подставлять access-токен и не обновлять сессию при 401 (login, register, logout) */
   auth?: boolean;
   signal?: AbortSignal;
+  /** Дополнительные заголовки, например X-Op-Id операции из офлайн-очереди */
+  headers?: Record<string, string>;
 }
 
 export interface ApiClient {
@@ -109,7 +111,7 @@ export function createApiClient({
   }
 
   function send(path: string, options: RequestOptions, token: string | null): Promise<Response> {
-    const headers: Record<string, string> = { 'x-client-id': clientId };
+    const headers: Record<string, string> = { ...options.headers, 'x-client-id': clientId };
     const init: RequestInit = { method: options.method ?? 'GET', credentials: 'include', headers };
     if (options.body !== undefined) {
       headers['content-type'] = 'application/json';

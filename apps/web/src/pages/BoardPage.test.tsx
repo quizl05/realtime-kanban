@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { BoardRole } from '../api/types';
 import { createFakeFetch, json, session } from '../test/fake-api';
-import { boardDetail, ids } from '../test/fake-boards';
+import { boardDetail, ids, noChanges } from '../test/fake-boards';
 import { renderApp } from '../test/render-app';
 
 const BOARD_PATH = `/boards/${ids.board}`;
@@ -11,21 +11,13 @@ function renderBoard(role: BoardRole = 'owner') {
   const api = createFakeFetch(({ method, path, body }) => {
     if (path === '/auth/refresh') return json(200, session('token'));
     if (method === 'GET' && path === BOARD_PATH) return json(200, boardDetail(role));
-    const { title } = (body ?? {}) as { title?: string };
+    if (method === 'GET' && path === `${BOARD_PATH}/changes`) return json(200, noChanges());
+    // Колонки и карточки создаются с id от клиента
+    const { title, id } = (body ?? {}) as { title?: string; id?: string };
     if (method === 'POST' && path === `${BOARD_PATH}/columns`)
-      return json(201, {
-        id: '66666666-6666-4666-8666-666666666666',
-        boardId: ids.board,
-        title,
-        position: 'a2',
-      });
+      return json(201, { id, boardId: ids.board, title, position: 'a2' });
     if (method === 'POST' && path === `${BOARD_PATH}/columns/${ids.doing}/cards`)
-      return json(201, {
-        id: '77777777-7777-4777-8777-777777777777',
-        columnId: ids.doing,
-        title,
-        position: 'a0',
-      });
+      return json(201, { id, columnId: ids.doing, title, position: 'a0' });
     const cardId = boardDetail().columns[0]?.cards[0]?.id ?? '';
     if (method === 'PATCH' && path === `${BOARD_PATH}/cards/${cardId}`)
       return json(200, { id: cardId, columnId: ids.todo, title, position: 'a0' });
@@ -146,11 +138,19 @@ describe('экран доски', () => {
     fireEvent.click(within(doing).getByRole('button', { name: 'Добавить' }));
 
     expect(await within(doing).findByRole('article', { name: 'Тесты' })).toBeInTheDocument();
-    expect(
-      api.requests
-        .filter((r) => r.method === 'POST' && r.path.startsWith('/boards'))
-        .map((r) => r.body),
-    ).toEqual([{ title: 'Готово' }, { title: 'Тесты' }]);
+    // Обе записи ушли через очередь: с id от клиента и X-Op-Id
+    await waitFor(() =>
+      expect(
+        api.requests.filter((r) => r.method === 'POST' && r.path.startsWith('/boards')),
+      ).toHaveLength(2),
+    );
+    const posts = api.requests.filter((r) => r.method === 'POST' && r.path.startsWith('/boards'));
+    expect(posts.map((r) => r.body)).toEqual([
+      { id: expect.any(String), title: 'Готово' },
+      { id: expect.any(String), title: 'Тесты' },
+    ]);
+    expect(posts.every((r) => r.headers.get('x-op-id'))).toBe(true);
+    expect(await within(doing).findByRole('article', { name: 'Тесты' })).toBeInTheDocument();
     expect(api.count('GET', BOARD_PATH)).toBe(1);
   });
 

@@ -10,6 +10,8 @@ import { ConnectivityProvider } from '../offline/connectivity';
 import { OfflineCacheSync } from '../offline/OfflineCacheSync';
 import { OfflineStore } from '../offline/offline-store';
 import { OfflineStoreProvider } from '../offline/OfflineProvider';
+import type { OpQueue } from '../offline/op-queue';
+import { OpQueueProvider, type OpQueueSettings, useOpQueue } from '../offline/OpQueueProvider';
 import { memoryStorage } from '../offline/storage';
 import { RealtimeProvider } from '../realtime/RealtimeProvider';
 import { API_URL } from './fake-api';
@@ -31,6 +33,18 @@ export function createTestOfflineStore(storage = memoryStorage()) {
 
 export type TestOfflineStore = ReturnType<typeof createTestOfflineStore>;
 
+/**
+ * Окружение очереди по умолчанию в тестах: одна «вкладка» без Web Locks и BroadcastChannel,
+ * паузы перед повтором — настоящие таймеры (тесты повторов подменяют их явно)
+ */
+const defaultQueueSettings: OpQueueSettings = { locks: null, channel: () => null };
+
+/** Отдаёт тесту очередь текущего пользователя */
+function QueueProbe({ probe }: { probe: { queue: OpQueue | null } }) {
+  probe.queue = useOpQueue();
+  return null;
+}
+
 /** Рендерит приложение целиком (маршруты, авторизация, Query) с подменённым fetch */
 export function renderApp(
   path: string,
@@ -38,10 +52,12 @@ export function renderApp(
   realtime: FakeRealtime = createFakeRealtime(),
   collab: FakeCollab = createFakeCollab(),
   offline: TestOfflineStore = createTestOfflineStore(),
+  queueSettings: OpQueueSettings = defaultQueueSettings,
 ) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const client = createApiClient({ baseUrl: API_URL, fetch: fetchFn, clientId: 'this-tab' });
   const queryClient = createQueryClient();
+  const probe: { queue: OpQueue | null } = { queue: null };
   const settings = {
     url: 'ws://api.test/collab',
     createProvider: collab.create,
@@ -54,9 +70,12 @@ export function renderApp(
           <OfflineCacheSync>
             <RealtimeProvider createConnection={realtime.create}>
               <ConnectivityProvider>
-                <CollabSettingsProvider settings={settings}>
-                  <RouterProvider router={router} />
-                </CollabSettingsProvider>
+                <OpQueueProvider settings={queueSettings}>
+                  <QueueProbe probe={probe} />
+                  <CollabSettingsProvider settings={settings}>
+                    <RouterProvider router={router} />
+                  </CollabSettingsProvider>
+                </OpQueueProvider>
               </ConnectivityProvider>
             </RealtimeProvider>
           </OfflineCacheSync>
@@ -64,5 +83,15 @@ export function renderApp(
       </OfflineStoreProvider>
     </QueryClientProvider>,
   );
-  return { router, client, realtime, collab, offline, queryClient, unmount: view.unmount };
+  return {
+    router,
+    client,
+    realtime,
+    collab,
+    offline,
+    queryClient,
+    /** Очередь операций (null, пока пользователь не вошёл) */
+    queue: () => probe.queue,
+    unmount: view.unmount,
+  };
 }

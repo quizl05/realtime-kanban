@@ -4,6 +4,10 @@ import type { AuthResponse, PublicUser } from '../api/types';
 export interface FakeRequest {
   method: string;
   path: string;
+  /** Параметры строки запроса (since у дельты) */
+  query: URLSearchParams;
+  /** Заголовки запроса (X-Op-Id, X-Client-Id) */
+  headers: Headers;
   authorization: string | null;
   credentials: RequestCredentials | undefined;
   body: unknown;
@@ -33,6 +37,8 @@ export function createFakeFetch(handler: Handler) {
     const request: FakeRequest = {
       method: init?.method ?? 'GET',
       path: url.pathname,
+      query: url.searchParams,
+      headers,
       authorization: headers.get('authorization'),
       credentials: init?.credentials,
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,

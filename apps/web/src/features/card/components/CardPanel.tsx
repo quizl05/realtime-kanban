@@ -6,9 +6,8 @@ import { Dialog } from '../../../components/Dialog';
 import { FormError } from '../../../components/FormError';
 import { TitleForm } from '../../../components/TitleForm';
 import { PresenceStack } from '../../board/components/PresenceStack';
-import { boardErrorMessage } from '../../board/error-message';
 import { presenceView } from '../../board/presence';
-import { useRenameCard } from '../../board/queries';
+import { useBoardActions } from '../../board/queries';
 import { useConnectivity } from '../../../offline/connectivity';
 import { useAwarenessUsers } from '../use-awareness-users';
 import { type CollabStatus, useCollabSession } from '../use-collab-session';
@@ -30,17 +29,69 @@ interface CardPanelProps {
   /** Карточки нет или к ней больше нет доступа: панель закрывается с сообщением */
   onGone: (message: string) => void;
   returnFocusRef: RefObject<HTMLElement | null>;
+  /**
+   * Создание карточки ещё в офлайн-очереди: на сервере её пока нет, и коллаб-сервер ответил бы
+   * not-found (а это удаление локального описания). Описание откроется после отправки
+   */
+  unsent?: boolean;
+}
+
+/** Название карточки и его правка (через офлайн-очередь) */
+function CardTitleEditor({ boardId, card }: { boardId: string; card: Card }) {
+  const [renaming, setRenaming] = useState(false);
+  const actions = useBoardActions(boardId);
+  const closeEditor = () => setRenaming(false);
+
+  return renaming ? (
+    <TitleForm
+      label="Название карточки"
+      submitLabel="Сохранить"
+      defaultValue={card.title}
+      pending={false}
+      offline
+      onCancel={closeEditor}
+      onSubmit={(title) => {
+        if (title !== card.title) actions.renameCard(card, title);
+        closeEditor();
+      }}
+    />
+  ) : (
+    <div>
+      <Button variant="ghost" size="sm" onClick={() => setRenaming(true)}>
+        Изменить название
+      </Button>
+    </div>
+  );
 }
 
 /** Панель карточки: название, совместно редактируемое описание и кто сейчас в карточке */
-export function CardPanel({
+export function CardPanel({ unsent = false, ...props }: CardPanelProps) {
+  if (!unsent) return <CollabCardPanel {...props} />;
+  const { boardId, card, canEdit, onClose, returnFocusRef } = props;
+  return (
+    <Dialog title={card.title} onClose={onClose} returnFocusRef={returnFocusRef} wide>
+      {canEdit && <CardTitleEditor boardId={boardId} card={card} />}
+      <section aria-labelledby="card-description-heading" className="flex flex-col gap-2">
+        <h3 id="card-description-heading" className="text-[13px] font-semibold text-neutral-700">
+          Описание
+        </h3>
+        <p className="text-sm text-neutral-700">
+          Карточка ещё не отправлена на сервер. Описание можно будет редактировать, когда она
+          синхронизируется.
+        </p>
+      </section>
+    </Dialog>
+  );
+}
+
+function CollabCardPanel({
   boardId,
   card,
   canEdit,
   onClose,
   onGone,
   returnFocusRef,
-}: CardPanelProps) {
+}: Omit<CardPanelProps, 'unsent'>) {
   const { state } = useAuth();
   const meId = state.status === 'authenticated' ? state.user.id : null;
   const {
@@ -68,13 +119,6 @@ export function CardPanel({
   useEffect(() => () => setCardStatus(null), [setCardStatus]);
   const viewers = useAwarenessUsers(session?.provider.awareness);
   const presence = presenceView(viewers, meId, 'в карточке');
-
-  const [renaming, setRenaming] = useState(false);
-  const rename = useRenameCard(boardId);
-  const closeEditor = () => {
-    rename.reset();
-    setRenaming(false);
-  };
 
   // Писать можно, только если роль позволяет и сервер не выдал соединение только для чтения
   // Офлайн editor пишет в локальную копию: Yjs сольёт правки с сервером при подключении
@@ -106,28 +150,7 @@ export function CardPanel({
         </div>
       </div>
 
-      {canEdit &&
-        (renaming ? (
-          <TitleForm
-            label="Название карточки"
-            submitLabel="Сохранить"
-            defaultValue={card.title}
-            pending={rename.isPending}
-            error={rename.isError ? boardErrorMessage(rename.error) : null}
-            onCancel={closeEditor}
-            onSubmit={(title) =>
-              title === card.title
-                ? closeEditor()
-                : rename.mutate({ cardId: card.id, title }, { onSuccess: closeEditor })
-            }
-          />
-        ) : (
-          <div>
-            <Button variant="ghost" size="sm" writes onClick={() => setRenaming(true)}>
-              Изменить название
-            </Button>
-          </div>
-        ))}
+      {canEdit && <CardTitleEditor boardId={boardId} card={card} />}
 
       <section aria-labelledby="card-description-heading" className="flex flex-col gap-2">
         <h3 id="card-description-heading" className="text-[13px] font-semibold text-neutral-700">

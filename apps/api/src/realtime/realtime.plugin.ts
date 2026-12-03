@@ -53,7 +53,8 @@ declare module 'fastify' {
 }
 
 export interface RealtimePluginOptions {
-  webOrigin: string;
+  /** Origin'ы фронтенда (WEB_ORIGIN) */
+  webOrigins: string[];
   presence?: PresenceStore;
 }
 
@@ -76,7 +77,7 @@ export function clientIdOf(request: FastifyRequest): string | null {
  */
 async function realtimePlugin(app: FastifyInstance, opts: RealtimePluginOptions): Promise<void> {
   const io: RealtimeServer = new Server(app.server, {
-    cors: { origin: opts.webOrigin, credentials: true },
+    cors: { origin: opts.webOrigins, credentials: true },
     serveClient: false,
   });
   const presence = opts.presence ?? new InMemoryPresenceStore();

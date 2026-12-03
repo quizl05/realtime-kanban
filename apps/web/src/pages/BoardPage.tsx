@@ -15,26 +15,28 @@ import { ViewSwitch } from '../features/board/components/ViewSwitch';
 import { boardErrorMessage, isNotFound } from '../features/board/error-message';
 import { canEditBoard, roleLabels } from '../features/board/permissions';
 import { presenceView } from '../features/board/presence';
-import { useBoard } from '../features/board/queries';
+import { useBoardView } from '../features/board/queries';
 import { useBoardRealtime } from '../features/board/use-board-realtime';
 import { useCardPanel } from '../features/card/use-card-panel';
 import type { SyncState } from '../features/board/types';
 import { type Connectivity, useConnectivity } from '../offline/connectivity';
 import { useOfflineStore } from '../offline/OfflineProvider';
+import { useOpQueue, useQueueSnapshot } from '../offline/OpQueueProvider';
 
 // TipTap, Yjs и Hocuspocus грузятся только при открытии карточки
 const CardPanel = lazy(() => import('../features/card/components/CardPanel'));
 
-function syncState(status: Connectivity, version: number): SyncState {
+/** Статус в шапке: соединение плюс очередь операций этой доски */
+function syncState(status: Connectivity, version: number, queued: number): SyncState {
   switch (status) {
-    case 'synced':
-      return { kind: 'synced', version };
     case 'offline':
-      return { kind: 'offline', queued: 0 };
+      return { kind: 'offline', queued };
     case 'reconnecting':
       return { kind: 'reconnecting' };
     case 'connecting':
-      return { kind: 'connecting' };
+      return queued > 0 ? { kind: 'sending' } : { kind: 'connecting' };
+    case 'synced':
+      return queued > 0 ? { kind: 'sending' } : { kind: 'synced', version };
   }
 }
 
@@ -70,16 +72,19 @@ function BackToBoards() {
 
 export function BoardPage() {
   const { boardId = '' } = useParams();
-  const query = useBoard(boardId);
+  const view = useBoardView(boardId);
+  const { query, ops, pendingCards } = view;
   // 404 важнее офлайн-кэша: доступа больше нет, старую копию доски не показываем
   const lost = isNotFound(query.error);
-  const board = lost ? undefined : query.data;
+  const board = lost ? undefined : view.board;
+  const queue = useOpQueue();
+  const notices = useQueueSnapshot().notices.filter((n) => n.boardId === boardId);
   const [membersOpen, setMembersOpen] = useState(false);
   const membersButton = useRef<HTMLButtonElement>(null);
   const { state } = useAuth();
   const { presence, setDragging } = useBoardRealtime(boardId);
   const connectivity = useConnectivity();
-  const view = presenceView(presence, state.status === 'authenticated' ? state.user.id : null);
+  const people = presenceView(presence, state.status === 'authenticated' ? state.user.id : null);
   const panel = useCardPanel(board);
   const offline = useOfflineStore();
   const meId = state.status === 'authenticated' ? state.user.id : null;
@@ -91,7 +96,14 @@ export function BoardPage() {
 
   let content;
   if (board) {
-    content = <BoardCanvas board={board} onDraggingChange={setDragging} onOpenCard={panel.open} />;
+    content = (
+      <BoardCanvas
+        board={board}
+        pendingCards={pendingCards}
+        onDraggingChange={setDragging}
+        onOpenCard={panel.open}
+      />
+    );
   } else if (query.isPending && query.fetchStatus === 'paused') {
     content = (
       <MessageState
@@ -149,8 +161,10 @@ export function BoardPage() {
         }
         end={
           <>
-            {board && <PresenceStack presence={view.presence} users={view.users} />}
-            {board && <SyncStatus state={syncState(connectivity.status, board.version)} />}
+            {board && <PresenceStack presence={people.presence} users={people.users} />}
+            {board && (
+              <SyncStatus state={syncState(connectivity.status, board.version, ops.length)} />
+            )}
             {board && (
               <Button
                 ref={membersButton}
@@ -184,10 +198,26 @@ export function BoardPage() {
             onClose={panel.close}
             onGone={panel.gone}
             returnFocusRef={panel.returnFocusRef}
+            unsent={ops.some(
+              (op) => op.type === 'card:create' && op.params.cardId === panel.card?.id,
+            )}
           />
         </Suspense>
       )}
-      {panel.notice && <Toast message={panel.notice} onClose={panel.clearNotice} />}
+      {(notices.length > 0 || panel.notice) && (
+        // Уведомления об отклонённых операциях висят, пока их не закроют
+        <div className="fixed bottom-6 left-1/2 z-40 flex w-[min(520px,calc(100%-32px))] -translate-x-1/2 flex-col gap-2">
+          {notices.map((notice) => (
+            <Toast
+              key={notice.id}
+              inline
+              message={notice.text}
+              onClose={() => queue?.dismissNotice(notice.id)}
+            />
+          ))}
+          {panel.notice && <Toast inline message={panel.notice} onClose={panel.clearNotice} />}
+        </div>
+      )}
     </div>
   );
 }
